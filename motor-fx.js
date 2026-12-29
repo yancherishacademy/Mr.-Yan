@@ -60,13 +60,13 @@ const NLMAX = 10, NEAR = isTouch ? 32 : 46, NL = isTouch ? 6 : NLMAX, LCUT = 25,
 const U = {
   tA: { value: tA }, tB: { value: tB }, uPBR: { value: 1 }, uT: { value: 0 }, uRain: { value: 1 }, uNL: { value: 0 }, uL: { value: Array.from({ length: NLMAX }, () => new V4()) }, uLC: { value: new THREE.Color(1, .62, .27) },
   uF: { value: new V4(0, 0, 0, NEAR) }, uNH: { value: 0 }, uHP: { value: Array.from({ length: 6 }, () => new V4()) }, uHD: { value: Array.from({ length: 6 }, () => new V3()) },
-  tR: { value: null }, uRM: { value: new THREE.Matrix4() }, uRef: { value: 1 }, uPN: { value: new V4(0, 1, 0, 0) }, uHz: { value: new THREE.Color() }, uMir: { value: 0 }
+  tR: { value: null }, uRM: { value: new THREE.Matrix4() }, uRef: { value: 1 }, uPN: { value: new V4(0, 1, 0, 0) }, uHz: { value: new THREE.Color() }, uMir: { value: 0 }, uDay: { value: 0 }, uSun: { value: new V3(0, 1, 0) }, uSunC: { value: new THREE.Color(1, .9, .75) }, uZen: { value: new THREE.Color(.1, .25, .6) }
 };
-const LIGHTDEF = `uniform vec4 uL[${NLMAX}];uniform int uNL;uniform vec3 uLC;uniform vec4 uF;uniform vec4 uHP[6];uniform vec3 uHD[6];uniform int uNH;
+const LIGHTDEF = `uniform float uDay;uniform vec3 uHz,uZen;uniform vec4 uL[${NLMAX}];uniform int uNL;uniform vec3 uLC;uniform vec4 uF;uniform vec4 uHP[6];uniform vec3 uHD[6];uniform int uNH;
 float lampAt(vec3 L,float d){float s=smoothstep(${Math.cos(LANG).toFixed(4)},${Math.cos(LANG * (1 - LPEN)).toFixed(4)},L.y);return s*pow(clamp(1.-d/${LCUT}.,0.,1.),${LDEC});}
 float headAt(int i,vec3 L,float d){float c=dot(-L,uHD[i]);return smoothstep(.9,.985,c)*uHP[i].w*pow(clamp(1.-d/42.,0.,1.),2.)*smoothstep(.2,2.,d);}`;
 // cahaya untuk partikel (hujan, semburan): murah, dihitung di vertex shader
-const PLIGHT = LIGHTDEF + `vec3 airLight(vec3 p){vec3 c=vec3(.035,.05,.08);for(int i=0;i<uNL;i++){vec3 L=uL[i].xyz-p;float d=length(L);c+=uLC*uL[i].w*(lampAt(L/d,d)*.55+.5/(1.+d*d));}for(int i=0;i<uNH;i++){vec3 L=uHP[i].xyz-p;float d=length(L);c+=vec3(1.,.9,.7)*headAt(i,L/d,d)*.8;}return c;}`;
+const PLIGHT = LIGHTDEF + `vec3 airLight(vec3 p){vec3 c=mix(vec3(.035,.05,.08),uHz*.75,uDay);for(int i=0;i<uNL;i++){vec3 L=uL[i].xyz-p;float d=length(L);c+=uLC*uL[i].w*(lampAt(L/d,d)*.55+.5/(1.+d*d));}for(int i=0;i<uNH;i++){vec3 L=uHP[i].xyz-p;float d=length(L);c+=vec3(1.,.9,.7)*headAt(i,L/d,d)*.8;}return c;}`;
 
 let pid = 0;
 // Semua bahan lewat sini: tekstur PBR, lampu jalan & lampu motor, dan kanal alfa = "bagian yang nyala" untuk bloom.
@@ -96,7 +96,7 @@ function dress(mat, { surf = '', vert = '', post = '', vhead = '', fhead = '', u
       {IncidentLight dl;dl.visible=true;
        for(int i=0;i<uNL;i++){vec3 L=uL[i].xyz-vW;float d=length(L);if(d<${LCUT}.&&uL[i].w>.004){L/=d;float k=lampAt(L,d)*uL[i].w;if(k>.003){dl.color=uLC*k;dl.direction=normalize((viewMatrix*vec4(L,0.)).xyz);RE_Direct(dl,geometry,material,reflectedLight);}}}
        for(int i=0;i<uNH;i++){vec3 L=uHP[i].xyz-vW;float d=length(L);if(d<42.){L/=d;float k=headAt(i,L,d);if(k>.003){dl.color=vec3(1.,.88,.68)*k;dl.direction=normalize((viewMatrix*vec4(L,0.)).xyz);RE_Direct(dl,geometry,material,reflectedLight);}}}
-       float fr=smoothstep(uF.w-16.,uF.w+6.,distance(vW.xz,uF.xy));reflectedLight.directDiffuse+=uLC*diffuseColor.rgb*fr*.42*exp(-max(vW.y-7.,0.)*.5)*(.55+.45*vNw.y);}
+       float fr=smoothstep(uF.w-16.,uF.w+6.,distance(vW.xz,uF.xy));reflectedLight.directDiffuse+=(1.-uDay)*uLC*diffuseColor.rgb*fr*.42*exp(-max(vW.y-7.,0.)*.5)*(.55+.45*vNw.y);}
       ${post}`);
     s.fragmentShader = f.replace('#include <dithering_fragment>', '#include <dithering_fragment>\ngl_FragColor.a=clamp(sG,0.,1.);');
   };
@@ -111,6 +111,10 @@ const lamps = [], NS = isTouch ? 1 : 2, spots = [];
 for (let k = 0; k < NS; k++) {
   const l = new THREE.SpotLight(0xffffff, 0, LCUT, LANG, LPEN, LDEC); l.color.copy(U.uLC.value); l.castShadow = true; l.shadow.mapSize.setScalar(isTouch ? 512 : 1024); l.shadow.camera.near = .7; l.shadow.bias = -.0012; l.shadow.normalBias = .03; l.shadow.radius = isTouch ? 1.6 : 3; scene.add(l, l.target); spots.push(l);
 }
+// matahari: satu bayangan ortografis yang mengikuti pemain
+const SR = isTouch ? 27 : 42, sun = new THREE.DirectionalLight(0xffffff, 1); sun.castShadow = true; sun.visible = false; sun.shadow.mapSize.setScalar(isTouch ? 1024 : 2048); Object.assign(sun.shadow.camera, { left: -SR, right: SR, top: SR, bottom: -SR, near: 1, far: 190 }); sun.shadow.bias = -.0005; sun.shadow.normalBias = isTouch ? .05 : .035; sun.shadow.radius = 1.4; scene.add(sun, sun.target);
+const sR1 = new V3(), sU1 = new V3(), sT = new V3();
+function placeSun(g) { const d = U.uSun.value, px = SR * 2 / sun.shadow.mapSize.x; sR1.set(d.z, 0, -d.x).normalize(); sU1.crossVectors(d, sR1); sT.set(g.x + g.dx * SR * .62, g.y, g.z + g.dz * SR * .62); const a = sT.dot(sR1), b = sT.dot(sU1); sT.addScaledVector(sR1, Math.round(a / px) * px - a).addScaledVector(sU1, Math.round(b / px) * px - b); sun.target.position.copy(sT); sun.position.copy(sT).addScaledVector(d, 95); }
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.shadowMap.autoUpdate = false;
 
 // ---------- sorot cahaya volumetrik ----------
@@ -179,20 +183,22 @@ const mAO = fsMat({ tD: { value: rtMain.depthTexture }, iP: { value: new THREE.M
 const mPre = fsMat({ t: { value: rtMain.texture }, d: { value: new V2() } }, `uniform sampler2D t;uniform vec2 d;vec3 s(vec2 o){vec4 c=texture2D(t,u+o*d);vec3 e=min(c.rgb,vec3(14.))*c.a;return e/(1.+max(e.r,max(e.g,e.b))*.12);}void main(){gl_FragColor=vec4((s(vec2(-.5,-.5))+s(vec2(.5,-.5))+s(vec2(-.5,.5))+s(vec2(.5,.5)))*.25,1.);}`);
 const mDown = fsMat({ t: { value: null }, d: { value: new V2() } }, 'uniform sampler2D t;uniform vec2 d;void main(){vec4 c=texture2D(t,u)*4.;c+=texture2D(t,u+d)+texture2D(t,u-d)+texture2D(t,u+vec2(d.x,-d.y))+texture2D(t,u+vec2(-d.x,d.y));gl_FragColor=c/8.;}');
 const mUp = fsMat({ t: { value: null }, b: { value: null }, d: { value: new V2() }, k: { value: 1 } }, `uniform sampler2D t,b;uniform vec2 d;uniform float k;void main(){vec4 c=texture2D(t,u+vec2(-2.*d.x,0.))+texture2D(t,u+vec2(2.*d.x,0.))+texture2D(t,u+vec2(0.,2.*d.y))+texture2D(t,u-vec2(0.,2.*d.y));c+=2.*(texture2D(t,u+d)+texture2D(t,u-d)+texture2D(t,u+vec2(d.x,-d.y))+texture2D(t,u+vec2(-d.x,d.y)));gl_FragColor=texture2D(b,u)+c/12.*k;}`);
-const mGrade = fsMat({ t: { value: rtMain.texture }, tO: { value: rtAO.texture }, tV: { value: rtVol.texture }, tG: { value: up[0].texture }, dO: { value: new V2() }, dV: { value: new V2() }, k: { value: new V4(1, 1, 1, 1) } }, `uniform sampler2D t,tO,tV,tG;uniform vec2 dO,dV;uniform vec4 k;
+const mGrade = fsMat({ t: { value: rtMain.texture }, tO: { value: rtAO.texture }, tV: { value: rtVol.texture }, tG: { value: up[0].texture }, dO: { value: new V2() }, dV: { value: new V2() }, k: { value: new V4(1, 1, 1, 1) }, uDay: U.uDay, uW: { value: new V4(1, 1, 1, 1.35) } }, `uniform sampler2D t,tO,tV,tG;uniform vec2 dO,dV;uniform vec4 k,uW;uniform float uDay;
  vec3 aces(vec3 x){return clamp(x*(2.51*x+.03)/(x*(2.43*x+.59)+.14),0.,1.);}
  void main(){vec4 m=texture2D(t,u);vec3 c=max(m.rgb,0.);
   if(k.x>0.){float a=0.;for(int y=0;y<2;y++)for(int x=0;x<2;x++)a+=texture2D(tO,u+(vec2(x,y)*2.-1.)*dO).r;c*=mix(a*.25,1.,m.a);}
   if(k.y>0.){vec3 v=texture2D(tV,u).rgb*2.;for(int i=0;i<4;i++){float a=float(i)*1.5708+.6;v+=texture2D(tV,u+vec2(cos(a),sin(a))*dV*1.6).rgb;}c+=v/6.;}
   if(k.z>0.)c+=texture2D(tG,u).rgb*.15;
-  c=pow(aces(c*1.35),vec3(1./2.2));
-  if(k.w>0.){float l=dot(c,vec3(.3,.59,.11));c=mix(c,c*c*(3.-2.*c),.55);c+=vec3(-.006,.004,.026)*(1.-smoothstep(0.,.3,l));c*=mix(vec3(1.),vec3(1.09,1.,.84),smoothstep(.15,.8,l));c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.1);vec2 q=u-.5;c*=1.-smoothstep(.12,.62,dot(q,q)*1.25)*.62;}
+  c=pow(aces(c*uW.w),vec3(1./2.2));
+  if(k.w>0.&&uDay>.5){float l=dot(c,vec3(.3,.59,.11));c=mix(c,c*c*(3.-2.*c),.38);c*=mix(vec3(1.),uW.rgb,smoothstep(.05,.8,l));c+=vec3(-.004,.002,.012)*(1.-smoothstep(0.,.35,l));c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.13);vec2 q=u-.5;c*=1.-smoothstep(.2,.7,dot(q,q)*1.25)*.34;}
+  else if(k.w>0.){float l=dot(c,vec3(.3,.59,.11));c=mix(c,c*c*(3.-2.*c),.55);c+=vec3(-.006,.004,.026)*(1.-smoothstep(0.,.3,l));c*=mix(vec3(1.),vec3(1.09,1.,.84),smoothstep(.15,.8,l));c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.1);vec2 q=u-.5;c*=1.-smoothstep(.12,.62,dot(q,q)*1.25)*.62;}
   gl_FragColor=vec4(c,1.);}`);
-const mOut = fsMat({ t: { value: rtLDR.texture }, d: { value: new V2() }, g: { value: 1 }, s: { value: 0 } }, `uniform sampler2D t;uniform vec2 d;uniform float g,s;float L(vec3 c){return dot(c,vec3(.3,.59,.11));}
+const mOut = fsMat({ t: { value: rtLDR.texture }, d: { value: new V2() }, g: { value: 1 }, s: { value: 0 }, uDay: U.uDay } , `uniform sampler2D t;uniform vec2 d;uniform float g,s,uDay;float L(vec3 c){return dot(c,vec3(.3,.59,.11));}
  void main(){vec3 m=texture2D(t,u).rgb;float a=L(texture2D(t,u-d).rgb),b=L(texture2D(t,u+vec2(d.x,-d.y)).rgb),c=L(texture2D(t,u+vec2(-d.x,d.y)).rgb),e=L(texture2D(t,u+d).rgb),l=L(m);float lo=min(l,min(min(a,b),min(c,e))),hi=max(l,max(max(a,b),max(c,e)));
   vec2 r=vec2(-((a+b)-(c+e)),(a+c)-(b+e));float q=max((a+b+c+e)*.03125,.0078);r=clamp(r/(min(abs(r.x),abs(r.y))+q),-8.,8.)*d;
   vec3 A=.5*(texture2D(t,u+r*(1./3.-.5)).rgb+texture2D(t,u+r*(2./3.-.5)).rgb),B=A*.5+.25*(texture2D(t,u-r*.5).rgb+texture2D(t,u+r*.5).rgb);float lb=L(B);vec3 o=(lb<lo||lb>hi)?A:B;
-  if(g>0.)o+=(fract(sin(dot(floor(gl_FragCoord.xy)+s*1.37,vec2(12.9898,78.233)))*43758.5453)-.5)*.045*(1.-.5*l);gl_FragColor=vec4(o,1.);}`);
+  vec3 nb=(texture2D(t,u+vec2(d.x,0.)).rgb+texture2D(t,u-vec2(d.x,0.)).rgb+texture2D(t,u+vec2(0.,d.y)).rgb+texture2D(t,u-vec2(0.,d.y)).rgb)*.25;o+=clamp((m-nb)*.55,-.045,.045);
+  if(g>0.)o+=mix(1.,.35,uDay)*(fract(sin(dot(floor(gl_FragCoord.xy)+s*1.37,vec2(12.9898,78.233)))*43758.5453)-.5)*.045*(1.-.5*l);gl_FragColor=vec4(o,1.);}`);
 
 // ---------- pantulan planar ----------
 const mirCam = new THREE.PerspectiveCamera(), n3 = new V3(0, 1, 0), p0 = new V3(), a3 = new V3(), b3 = new V3(), c3 = new V3(), plane = new THREE.Plane(), clip = new V4(), qv = new V4(), rot = new THREE.Matrix4(), bias = new THREE.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1);
@@ -216,21 +222,22 @@ const fx = {
     UR.uRel.value.copy(wind).sub(camVel); moveSpray(dt);
   },
   // heads: [{x,y,z,h,w}]; ground: titik jalan + kemiringan
+  sun, HT, grade: mGrade.uniforms.uW.value,
   render(heads, ground, hooks) {
-    const on = fx.on; frame++; renderer.info.reset(); camera.updateMatrixWorld(); camera.getWorldDirection(fwd);
+    const on = fx.on, day = U.uDay.value > .5; if (day) { heads = []; placeSun(ground); } frame++; renderer.info.reset(); camera.updateMatrixWorld(); camera.getWorldDirection(fwd);
     p0.set(ground.x, ground.y, ground.z); n3.set(ground.nx, 1, ground.nz).normalize(); U.uPN.value.set(n3.x, n3.y, n3.z, -n3.dot(p0)); UR.uP0.value.copy(p0); UR.uC.value.copy(camera.position).addScaledVector(fwd, 9);
     // lampu jalan terdekat; dua teratas pindah halus ke lampu berbayangan
     const cx = ground.x + ground.dx * (NEAR * .42), cz = ground.z + ground.dz * (NEAR * .42); U.uF.value.set(cx, cz, 0, NEAR);
-    for (const l of lamps) l.d = Math.hypot(l.x - cx, l.z - cz); const near = lamps.filter(l => l.d < 175).sort((a, b) => a.d - b.d), n = Math.min(NL, fx.maxLamps, near.length); const edge = Math.min(NEAR, near[n] ? near[n].d : NEAR);
+    for (const l of lamps) l.d = Math.hypot(l.x - cx, l.z - cz); const near = lamps.filter(l => l.d < 175).sort((a, b) => a.d - b.d), n = day ? 0 : Math.min(NL, fx.maxLamps, near.length); const edge = Math.min(NEAR, near[n] ? near[n].d : NEAR);
     const byP = near.slice(0, n).map(l => ({ l, q: Math.hypot(l.x - ground.x - ground.dx * 5, l.z - ground.z - ground.dz * 5) })).sort((a, b) => a.q - b.q); spots.forEach(s => s.intensity = 0);
     for (let i = 0; i < n; i++) { const l = near[i], w = LINT * (1 - sstep(edge - 9, edge, l.d)); let sh = 0; if (on.bayang) { const k = byP.findIndex(o => o.l === l); if (k < NS) { sh = byP[NS] ? sstep(0, 5, byP[NS].q - byP[k].q) : 1; const s = spots[k]; s.position.set(l.x, l.y, l.z); s.target.position.set(l.x, l.y - 5, l.z); s.intensity = w * sh; } } U.uL.value[i].set(l.x, l.y, l.z, w * (1 - sh)); l.w = w; }
-    U.uNL.value = n; for (let i = 0; i < heads.length && i < 6; i++) { const h = heads[i]; U.uHP.value[i].set(h.x, h.y, h.z, h.w); U.uHD.value[i].set(Math.sin(h.h), -.1, Math.cos(h.h)).normalize(); } U.uNH.value = isTouch ? 1 : heads.length;
-    U.uPBR.value = on.pbr ? 1 : 0; U.uRef.value = on.pantul ? 1 : 0; U.uRain.value = on.hujan ? 1 : 0; rain.visible = splash.visible = on.hujan;
+    U.uNL.value = n; for (let i = 0; i < heads.length && i < 6; i++) { const h = heads[i]; U.uHP.value[i].set(h.x, h.y, h.z, h.w); U.uHD.value[i].set(Math.sin(h.h), -.1, Math.cos(h.h)).normalize(); } U.uNH.value = day ? 0 : isTouch ? 1 : heads.length;
+    U.uPBR.value = on.pbr ? 1 : 0; U.uRef.value = on.pantul ? 1 : 0; U.uRain.value = on.hujan ? day ? .5 : 1 : 0; rain.visible = splash.visible = on.hujan && !day; if (sun.castShadow !== on.bayang) sun.castShadow = on.bayang;
     if (on.pantul) mirror(fx.noMirror, hooks.mirrorOn, hooks.mirrorOff);
-    if (on.bayang && frame % fx.shadowEvery === 0) { hooks.casters(spots); renderer.shadowMap.needsUpdate = true; }
+    if (on.bayang && frame % fx.shadowEvery === 0) { hooks.casters(spots, day && sun.target.position); renderer.shadowMap.needsUpdate = true; }
     renderer.setRenderTarget(rtMain); renderer.clear(); renderer.render(scene, camera); fx.calls = renderer.info.render.calls; fx.tris = renderer.info.render.triangles;
     if (on.bayang) { mAO.uniforms.iP.value.copy(camera.projectionMatrix).invert(); const e = camera.projectionMatrix.elements; mAO.uniforms.uK.value.set(e[0] * .5, e[5] * .5); mAO.uniforms.uR.value.set(1 / W, 1 / H); pass(mAO, rtAO); }
-    if (on.sorot) {
+    if (on.sorot && !day) {
       let c = 0; const add = (col, a) => { vol.setMatrixAt(c, M); volC.setXYZW(c++, col.r, col.g, col.b, a); }, white = { r: 1, g: .86, b: .62 };
       for (const l of near) { if (c >= NV) break; T3.set(l.x, 0, l.z); const d = Math.hypot(l.x - camera.position.x, l.z - camera.position.z); if (d > 14 && (l.x - camera.position.x) * fwd.x + (l.z - camera.position.z) * fwd.z < 0) continue; const h = l.y - l.g; M.compose(T3.set(l.x, l.y, l.z), DOWN, S3.set(h * .78, h, h * .78)); add(U.uLC.value, 1.5 * (1 - sstep(70, 130, d))); }
       for (let i = 0; i < heads.length; i++) { const h = heads[i]; T3.copy(U.uHD.value[i]); Q.setFromUnitVectors(UPV, T3); M.compose(T3.set(h.x, h.y, h.z), Q, S3.set(3.1, 17, 3.1)); add(white, .5 * h.w); }
@@ -240,7 +247,7 @@ const fx = {
       mPre.uniforms.d.value.set(1 / W, 1 / H); pass(mPre, down[0]); for (let i = 1; i < BL; i++) { mDown.uniforms.t.value = down[i - 1].texture; mDown.uniforms.d.value.set(1 / down[i - 1].width, 1 / down[i - 1].height); pass(mDown, down[i]); }
       for (let i = BL - 2; i >= 0; i--) { const s = i === BL - 2 ? down[BL - 1] : up[i + 1]; mUp.uniforms.t.value = s.texture; mUp.uniforms.b.value = down[i].texture; mUp.uniforms.d.value.set(.5 / s.width, .5 / s.height); pass(mUp, up[i]); }
     }
-    mGrade.uniforms.k.value.set(+on.bayang, +on.sorot, +on.bloom, +on.film); mGrade.uniforms.dO.value.set(1 / rtAO.width, 1 / rtAO.height); mGrade.uniforms.dV.value.set(1 / rtVol.width, 1 / rtVol.height); pass(mGrade, rtLDR);
+    mGrade.uniforms.k.value.set(+on.bayang, +(on.sorot && !day), +on.bloom, +on.film); mGrade.uniforms.dO.value.set(1 / rtAO.width, 1 / rtAO.height); mGrade.uniforms.dV.value.set(1 / rtVol.width, 1 / rtVol.height); pass(mGrade, rtLDR);
     mOut.uniforms.d.value.set(1 / W, 1 / H); mOut.uniforms.g.value = +on.film; mOut.uniforms.s.value = frame % 61; pass(mOut, null);
   }
 };

@@ -76,23 +76,30 @@ function at(s, off) {
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-const basePR = Math.min(devicePixelRatio || 1, isTouch ? 1.3 : 1.5);
+const KUALITAS = { hemat: .9, hd: isTouch ? 1.3 : 1.5, ultra: 2 }; let mutu = store.get('mutu', 'ultra'); if (!KUALITAS[mutu]) mutu = 'ultra';
+let basePR = Math.min(devicePixelRatio || 1, KUALITAS[mutu]);
 renderer.setPixelRatio(basePR); renderer.setSize(innerWidth, innerHeight);
 $('game').appendChild(renderer.domElement);
 const scene = new THREE.Scene(), HAZE = new THREE.Color(.118, .069, .035);
 scene.fog = new THREE.Fog(HAZE, 14, isTouch ? 250 : 310);
 const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.2, 2600);
 const GFX = GaspolFX({ renderer, scene, camera, isTouch }), { std, dress, airy, emit, NOISE } = GFX;
-const MODEL = GaspolModel({ std, isTouch });
-scene.add(new THREE.HemisphereLight(new THREE.Color(.3, .42, .72), new THREE.Color(.26, .17, .1), .3));
+const MODEL = GaspolModel({ std, isTouch }), { TOKOH, pembalap: rakitTokoh, wajahMat } = GaspolTokoh(MODEL.alat, { std, isTouch });
+const hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, .3); scene.add(hemi);
 const bulan = new THREE.DirectionalLight(new THREE.Color(.45, .6, 1), .13); bulan.position.set(.5, .7, .4); scene.add(bulan);
 const sky = new THREE.Mesh(new THREE.SphereGeometry(2200, 32, 20), new THREE.ShaderMaterial({
-  side: THREE.BackSide, depthWrite: false, uniforms: { hz: { value: HAZE } },
+  side: THREE.BackSide, depthWrite: false, uniforms: { ...GFX.U, hz: { value: HAZE }, uCl: { value: new THREE.Vector4(.5, 1, 1, 1) }, uCs: { value: new THREE.Color() }, uEnv: { value: 0 } },
   vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader: `uniform vec3 hz;varying vec3 d;${NOISE}
-  void main(){vec3 v=normalize(d);float h=max(v.y,0.);vec2 p=v.xz/(h+.2)*1.3;float n=vn(p)*.5+vn(p*2.3+7.)*.27+vn(p*5.1)*.15+vn(p*11.)*.08;
+  fragmentShader: `uniform vec3 hz,uZen,uSun,uSunC,uCs;uniform vec4 uCl;uniform float uDay,uEnv;varying vec3 d;${NOISE}
+  float aw(vec2 p){float s=0.,a=.5;mat2 r=mat2(.8,.6,-.6,.8);for(int i=0;i<6;i++){s+=a*vn(p);p=r*p*2.07+3.1;a*=.5;}return s;}
+  vec3 siang(vec3 v){float h=max(v.y,0.),mu=max(dot(v,uSun),0.);vec3 c=mix(hz,uZen,pow(smoothstep(-.02,.75,h),.62));c+=uSunC*(.22*pow(mu,7.)+.5*pow(mu,90.)+24.*smoothstep(.99965,.9999,mu));
+    vec2 p=v.xz/(h+.16)*1.05+vec2(3.,8.);float n=aw(p),k=smoothstep(uCl.x,uCl.x+.24,n);if(k>.001){float n2=aw(p+uSun.xz*.22),li=clamp(.62+(n-n2)*3.2,0.,1.);vec3 cl=mix(uCs,uCl.yzw,li);cl+=uSunC*pow(mu,10.)*.45*(1.-k*.6);c=mix(c,cl,k*smoothstep(.0,.16,h)*.96);}
+    return mix(hz,c,smoothstep(-.01,.14,h));}
+  void main(){vec3 v=normalize(d);
+    if(uDay>.5){vec3 c=siang(v);if(uEnv>.5){float a=atan(v.x,v.z)*6.,s=.07+.2*h21(vec2(floor(a),3.))*step(.25,fract(a*.5+.1)),wi=step(.45,h21(vec2(floor(a*7.),floor(v.y*46.))));vec3 gd=mix(vec3(.5,.45,.38),vec3(.32,.36,.4),h21(vec2(floor(a),9.)))*mix(.5,1.,wi)*hz*1.2;c=mix(gd,c,smoothstep(s,s+.012,v.y));c=mix(c,hz*vec3(.2,.195,.19),smoothstep(.01,-.04,v.y));c=min(c,vec3(9.));}gl_FragColor=vec4(c,0.);return;}
+    float h=max(v.y,0.);vec2 p=v.xz/(h+.2)*1.3;float n=vn(p)*.5+vn(p*2.3+7.)*.27+vn(p*5.1)*.15+vn(p*11.)*.08;
     vec3 c=mix(vec3(.12,.07,.038),vec3(.024,.022,.03),smoothstep(.02,.62,h));c*=.55+n*1.1;c=mix(hz*1.15,c,smoothstep(.0,.3,h));gl_FragColor=vec4(c,0.);}` }));
-sky.frustumCulled = false; sky.renderOrder = -1; scene.add(sky);
+sky.frustumCulled = false; sky.renderOrder = 9; scene.add(sky); // digambar terakhir, jadi hanya piksel yang terlihat yang dihitung
 
 // ---------- mesin instancing ----------
 // Enam bentuk dasar. Semua isi kota adalah salinannya, dengan matriks, warna, umur dan jenis permukaan sendiri-sendiri.
@@ -264,7 +271,7 @@ function pohon_(F, x, z, big) {
 function palem(F, x, z) { as(DAUN, () => grp(0.1, 0.6, () => palem_(F, x, z))); }
 function palem_(F, x, z) {
   const h = rr(6, 9); put(F, 'cyl', x, h / 2, z, .4, h, .4, 0xa09078, KAYU, .5);
-  for (let k = 0; k < 9; k++) { const a = k * .7 + rand(); put(F, 'cone', x + Math.cos(a) * 1.1, h + .1, z + Math.sin(a) * 1.1, .55, 2.7, .12, tint(0x4d8a3c, .05), CAT, 0, 0, -a, -1.95); }
+  for (let k = 0; k < 9; k++) { const a = k * .7 + rand(); const c = tint(0x5d8038, .05); let ex = 0, ey = h, tl = .45; for (let q = 0; q < 4; q++) { const l = .85, mx = ex + Math.cos(tl) * l / 2, my = ey + Math.sin(tl) * l / 2; for (const s of [-1, 1]) put(F, 'box', x + Math.cos(a) * mx - Math.sin(a) * s * .2, my - .07, z + Math.sin(a) * mx + Math.cos(a) * s * .2, l + .06, .02, .46 - q * .07, c, DAUN, 0, s * .5, -a, tl); ex += Math.cos(tl) * l; ey += Math.sin(tl) * l; tl -= .62; } }
 }
 
 const MRT = -230, fly = i => PY[wrap(i)] > .25, startZone = i => { i = wrap(i); return i > N - 45 || i < 34; };
@@ -378,18 +385,19 @@ const kereta = new THREE.Group();
 // Bahan kota: satu shader memilih lapisan tekstur (plester retak, bata, karat, paving, ...) menurut jenis dan umur tiap salinan
 const VFX = 'attribute vec2 aFx;varying vec2 vFx,vOf;\n', FFX = 'varying vec2 vFx,vOf;\n', SETFX = 'vFx=aFx;vOf=fract(instanceMatrix[3].xz*vec2(.37,.53)+instanceMatrix[3].y*.31)*7.;';
 const cityMat = std(0xffffff, {}, { uniforms: { uPr }, vhead: VFX + 'uniform vec3 uPr;\n', fhead: FFX, vert: SETFX + 'if(fract(aFx.y)>.1&&distance(instanceMatrix[3].xz,uPr.xy)<uPr.z)transformed=vec3(0.);if(floor(aFx.y+.5)==11.)transformed*=.9+.13*sin(position.x*15.+vOf.x)*sin(position.y*17.+vOf.y)+.09*sin(position.z*31.+position.y*23.);', surf: `
-    float kd=floor(vFx.y+.5),age=vFx.x;vec2 m=boxUV(),mo=m+vOf;
+    float kd=floor(vFx.y+.5),age=vFx.x;vec2 m=boxUV(),mo=m+vOf;if(kd==2.&&uDay>.5&&age<1.5)kd=1.;
     if(kd==1.){vec3 v=normalize(vW-cameraPosition),r=reflect(v,normalize(vNw));float f=pow(1.-abs(dot(v,normalize(vNw))),3.);diffuseColor.rgb*=.25;sR=.14;
-      totalEmissiveRadiance+=mix(vec3(.11,.075,.045),vec3(.02,.03,.055),smoothstep(-.1,.5,r.y))*(.18+.8*f)*(.7+.6*vn(r.xy*9.));}
-    else if(kd==2.){totalEmissiveRadiance+=diffuseColor.rgb*age*(age<1.5?(.7+.3*smoothstep(-1.,1.,vL.y))*(.8+.35*vn(mo*vec2(5.,.6))):1.);diffuseColor.rgb*=.1;sG=1.;}
+      if(uDay>.5)totalEmissiveRadiance+=mix(mix(vec3(.07,.075,.08),uHz*.8,smoothstep(-.05,.12,r.y)),mix(uHz,uZen,.6),smoothstep(.1,.7,r.y))*(.2+.8*f)*(.75+.5*vn(r.xy*5.+vOf.x));else totalEmissiveRadiance+=mix(vec3(.11,.075,.045),vec3(.02,.03,.055),smoothstep(-.1,.5,r.y))*(.18+.8*f)*(.7+.6*vn(r.xy*9.));}
+    else if(kd==2.){totalEmissiveRadiance+=diffuseColor.rgb*age*(age<1.5?(.7+.3*smoothstep(-1.,1.,vL.y))*(.8+.35*vn(mo*vec2(5.,.6))):1.)*mix(1.,.14,uDay);diffuseColor.rgb*=mix(.1,.7,uDay);sG=1.-uDay;}
     else{
       float L=0.,sc=3.2;
       if(kd==3.){L=6.;sc=1.1;}else if(kd==4.){L=2.;sc=1.5;}else if(kd==5.){L=7.;sc=2.;m=vL.xz;mo=m+vOf;}else if(kd==6.){L=5.;sc=2.;}else if(kd==7.){L=1.;sc=1.7;}else if(kd==8.){L=8.;sc=1.;}else if(kd==9.){L=9.;sc=.55;}else if(kd==10.){L=4.;sc=1.3;}else if(kd==11.){L=11.;sc=1.6;}else if(kd==12.){L=10.;sc=1.35;}
       lay(mo/sc,L);vec3 base=diffuseColor.rgb;
-      if(kd==7.)diffuseColor.rgb=gA.rgb*2.*mix(vec3(1.),base*1.5,.35);else diffuseColor.rgb*=gA.rgb*2.;
-      if(kd==11.){vec3 vd=normalize(cameraPosition-vW);float nd=abs(dot(vd,normalize(vNw))),lf=vn(mo*6.)*.45+vn(mo*15.)*.35+vn(mo*33.)*.2;if(lf>.3+nd*.95)discard;diffuseColor.rgb*=.45+1.1*lf;}
+      if(kd==7.)diffuseColor.rgb=gA.rgb*2.*mix(vec3(1.),base*1.5,.35);else diffuseColor.rgb*=mix(gA.rgb*2.,vec3(1.),kd==0.?.5*uDay:0.);
+      if(uDay>.5&&kd==0.){float gl=dot(diffuseColor.rgb,vec3(.3,.59,.11));diffuseColor.rgb=mix(diffuseColor.rgb,vec3(gl)*vec3(1.06,1.,.9),.5)*(.82+.3*vn(mo*.5));sN.xy*=.45;}
+      if(kd==11.){vec3 vd=normalize(cameraPosition-vW);float nd=abs(dot(vd,normalize(vNw))),lf=vn(mo*6.)*.45+vn(mo*15.)*.35+vn(mo*33.)*.2;if(abs(vNo.y)>.99&&vL.y<.05){float pj=abs(fract(m.x*13.+abs(m.y)*4.)-.5);if(pj>.33)discard;}else if(lf>.3+nd*.95)discard;diffuseColor.rgb*=.45+1.1*lf;if(uDay>.5){diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.17,.045)*(.5+1.3*lf),.55);totalEmissiveRadiance+=diffuseColor.rgb*uHz*.12;}}
       if(uPBR>.5){
-        if(kd==0.&&age>.35){float th=.78-age*.26,x=smoothstep(th,th+.012,gB.a),ed=smoothstep(th-.05,th,gB.a);diffuseColor.rgb*=1.-.35*ed;
+        if(kd==0.&&age>.35){float th=.78-age*.26+uDay*.13,x=smoothstep(th,th+.012,gB.a),ed=smoothstep(th-.05,th,gB.a);diffuseColor.rgb*=1.-.35*ed;
           if(x>0.){vec4 a=texture(tA,vec3(mo/1.7,1.)),b=texture(tB,vec3(mo/1.7,1.));diffuseColor.rgb=mix(diffuseColor.rgb,a.rgb*1.7,x);sR=mix(sR,a.a,x);sU=mo/1.7;sN.xy=mix(sN.xy,b.xy*2.-1.,x);}}
         if(kd==3.||kd==4.){float x=gB.a*smoothstep(.12,.75,age);vec3 rust=mix(vec3(.17,.045,.014),vec3(.42,.15,.045),gA.g);diffuseColor.rgb=mix(diffuseColor.rgb,rust,x*.92);sR=mix(sR,.95,x);}
         if(kd==10.){float x=smoothstep(.62,.8,vn(mo*3.)*.6+vn(mo*11.)*.4)*smoothstep(.4,1.,age);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.2,.07,.03),x);sR=mix(sR,.9,x);}
@@ -398,8 +406,8 @@ const cityMat = std(0xffffff, {}, { uniforms: { uPr }, vhead: VFX + 'uniform vec
       float up=smoothstep(.4,.9,vNw.y)*uRain;sR=mix(sR,sR*.42,up);diffuseColor.rgb*=1.-.35*up;sR=mix(sR,sR*.8,uRain);
     }
     diffuseColor.rgb*=.7+.3*smoothstep(-.2,2.,vW.y);` });
-const kabelMat = dress(new THREE.MeshBasicMaterial({ color: 0xffffff }), { vhead: VFX, fhead: FFX, vert: 'transformed.y-=4.*position.z*(1.-position.z)*aFx.x;transformed.xy+=normal.xy*distance(vW,cameraPosition)*.00022;' });
-const papanMat = std(0xffffff, { map: atlas }, { vhead: VFX, fhead: FFX, vert: SETFX, uv: 'vUv=uv*vec2(.25,1./11.)+aFx;', surf: 'float kl=h21(floor(vOf*9.)),fl=kl>.93?step(.25,vn(vec2(uT*9.,kl*50.))):1.;totalEmissiveRadiance+=diffuseColor.rgb*(.5+.5*kl)*mix(.12,1.,fl);sG=fl;diffuseColor.rgb*=.25;sR=.35;' });
+const kabelMat = dress(new THREE.MeshBasicMaterial({ color: 0xffffff }), { fhead: FFX, vert: 'transformed.y-=4.*position.z*(1.-position.z)*aFx.x;transformed.xy+=normal.xy*distance(vW,cameraPosition)*.00022;transformed.xy-=normal.xy*.015*uDay;', vhead: VFX + 'uniform float uDay;\n' });
+const papanMat = std(0xffffff, { map: atlas }, { vhead: VFX, fhead: FFX, vert: SETFX, uv: 'vUv=uv*vec2(.25,1./11.)+aFx;', surf: 'float kl=h21(floor(vOf*9.)),fl=kl>.93?step(.25,vn(vec2(uT*9.,kl*50.))):1.;totalEmissiveRadiance+=diffuseColor.rgb*(.5+.5*kl)*mix(.12,1.,fl)*mix(1.,.1,uDay);sG=fl*(1.-uDay);diffuseColor.rgb*=mix(.25,.85,uDay);sR=.35;' });
 
 const active = [];
 function build(sec, group) {
@@ -433,14 +441,14 @@ function cull() { // hanya gambar ruas kota yang terlihat dan belum tertelan kab
 }
 const hooks = {
   mirrorOn() { uPr.value.z = 0; for (const t in NPROP) if (PMESH[t]) PMESH[t].visible = false; for (const m of kasar()) { m._d = m.userData.dekat; lod(m, false); } for (const s of sectors) if (s.g.visible) setDens(s, s.d * .4); }, mirrorOff() { uPr.value.z = uPr.r || 0; for (const t in NPROP) if (PMESH[t]) PMESH[t].visible = true; for (const m of kasar()) lod(m, m._d); for (const s of sectors) if (s.g.visible) setDens(s, s.d); },
-  casters(spots) { for (const s of sectors) { const c = spots.some(l => l.intensity > 0 && Math.hypot(l.position.x - s.sp.center.x, l.position.z - s.sp.center.z) < s.sp.radius - 18); for (const m of s.list) m.castShadow = c && m.userData.solid; } }
+  casters(spots, sun) { for (const s of sectors) { const c = sun ? Math.hypot(sun.x - s.sp.center.x, sun.z - s.sp.center.z) < s.sp.radius + (isTouch ? 0 : 14) : spots.some(l => l.intensity > 0 && Math.hypot(l.position.x - s.sp.center.x, l.position.z - s.sp.center.z) < s.sp.radius - 18); for (const m of s.list) m.castShadow = c && m.userData.solid; } }
 };
 
 // gedung pencakar langit di kejauhan
 {
   const n = 170, g = new THREE.BoxGeometry(1, 1, 1).translate(0, .5, 0), m = std(0xffffff, { fog: false }, { surf: `vec2 q=vec2(vL.x+vL.z,vL.y)/vec2(4.6,4.2),id=floor(q),w=abs(fract(q)-.5);float win=1.-smoothstep(.3,.4,max(w.x,w.y)),hh=h21(id+floor(vNw.xz*3.)),li=win*step(.6,hh);
-      lay(vL.xy/9.+vL.z/9.,5.);diffuseColor.rgb*=gA.rgb*mix(1.6,.5,win);totalEmissiveRadiance+=mix(vec3(1.,.62,.26),vec3(.7,.85,1.),step(.86,hh))*li*(.3+.7*h21(id+3.))*.8;sG=li*.7;float hd=clamp(distance(vW,cameraPosition)/700.,.25,.82)*clamp(1.1-vW.y*.003,.5,1.);`,
-    post: `vec3 HZ=vec3(${HAZE.r},${HAZE.g},${HAZE.b});totalEmissiveRadiance=mix(totalEmissiveRadiance,HZ,hd);reflectedLight.directDiffuse*=1.-hd;reflectedLight.indirectDiffuse*=1.-hd;reflectedLight.directSpecular*=0.;` });
+      lay(vL.xy/9.+vL.z/9.,5.);diffuseColor.rgb*=gA.rgb*mix(1.6,.5,win);totalEmissiveRadiance+=mix(vec3(1.,.62,.26),vec3(.7,.85,1.),step(.86,hh))*li*(.3+.7*h21(id+3.))*.8*(1.-uDay);sG=li*.7*(1.-uDay);diffuseColor.rgb=mix(diffuseColor.rgb,mix(uZen,uHz,.5)*(.35+.3*hh),win*uDay*.8);float hd=clamp(distance(vW,cameraPosition)/mix(700.,980.,uDay),.25,.82)*clamp(1.1-vW.y*.003,.5,1.);`,
+    post: `vec3 HZ=uHz;totalEmissiveRadiance=mix(totalEmissiveRadiance,HZ,hd);reflectedLight.directDiffuse*=1.-hd;reflectedLight.indirectDiffuse*=1.-hd;reflectedLight.directSpecular*=0.;` });
   const im = new THREE.InstancedMesh(g, m, n); let c = 0;
   for (let t = 0; t < 4000 && c < n; t++) {
     const a = rand() * 6.283, r = rr(430, 1000), x = Math.cos(a) * r, z = Math.sin(a) * r, i = nearestIdx(x, z); if (Math.hypot(x - PX[i], z - PZ[i]) < 105 || Math.abs(x - MRT) < 45) continue;
@@ -450,7 +458,7 @@ const hooks = {
   im.count = c; im.frustumCulled = false; scene.add(im);
 }
 { // Monas
-  const G = new THREE.Group(), mat = c => std(c, { fog: false }, { surf: 'lay(boxUV()/14.,5.);diffuseColor.rgb*=gA.rgb*2.;totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.8,.55)*(.05+.3*exp(-abs(vW.y-26.)*.035));' });
+  const G = new THREE.Group(), mat = c => std(c, { fog: false }, { surf: 'lay(boxUV()/14.,5.);diffuseColor.rgb*=gA.rgb*2.;totalEmissiveRadiance+=(1.-uDay)*diffuseColor.rgb*vec3(1.,.8,.55)*(.05+.3*exp(-abs(vW.y-26.)*.035));' });
   const marmer = mat(0xe3d9c6), sq = (a, b, h, y, m = marmer) => { const o = new THREE.Mesh(new THREE.CylinderGeometry(a * .707, b * .707, h, 4).rotateY(Math.PI / 4), m); o.position.y = y; G.add(o); };
   sq(80, 84, 3, 1.5, mat(0xcfc6b4)); sq(17, 13, 12, 9); sq(45, 24, 9, 19); sq(46, 45, 1.6, 24.3); sq(5.6, 10, 88, 69); sq(12, 7, 4, 114); sq(12.5, 12.5, 1, 116.4);
   const api = new THREE.Mesh(new THREE.LatheGeometry([[0, 0], [4, .5], [5.4, 4], [4.6, 8], [2.4, 12], [1.4, 15], [0, 18]].map(p => new THREE.Vector2(...p)), 10), std(0xffb020, { fog: false }, { surf: 'totalEmissiveRadiance+=diffuseColor.rgb*1.5;sG=1.;' })); api.position.y = 116.6; G.add(api);
@@ -476,18 +484,36 @@ const RUSAK = new Float32Array(N); for (const [a, b] of [[62, 104], [172, 214], 
     vec2 riak(vec2 p){vec2 o=vec2(0.);for(int k=0;k<2;k++){vec2 q=p*(k==0?2.1:3.3)+float(k)*5.3,i=floor(q),f=fract(q)-.5;float h=h21(i+float(k)*9.),t=fract(uT*(1.1+.5*h)+h*7.);vec2 d=f-(vec2(h21(i+3.),h21(i+8.))-.5)*.5;float r=length(d),w=(r-t*.45)*42.;o+=d/max(r,.01)*sin(w)*exp(-w*w*.045)*(1.-t);}return o;}\n`,
     surf: `vec2 rw=vW.xz;lay(rw/2.1,3.);float ra=uRain;
       float gn=vn(rw*.13)*.52+vn(rw*.41+4.)*.3+vn(rw*1.7)*.12+(gB.b-.5)*.12,lat=abs(vUv.x-.5)*2.;gn+=.1*smoothstep(.75,.98,lat)+vRu*.09;
-      float gen=smoothstep(.505,.6,gn)*mix(.35,1.,ra),basah=mix(.5,1.,ra);
+      float gen=smoothstep(.505,.6,gn)*mix(.35,1.,ra),basah=uDay>.5?ra*1.7*smoothstep(.36,.6,gn):mix(.5,1.,ra);
       diffuseColor.rgb*=gA.rgb*1.75;diffuseColor.rgb*=1.-gB.a*(.25+.6*vRu)*uPBR;diffuseColor.rgb*=mix(1.,.36,basah*(.75+.25*gen));
       float kas=mix(gA.a,mix(.3,.52,smoothstep(.3,.8,gA.a))+.1*vn(rw*.8),basah);sR=mix(kas,.035,gen);
-      vec2 nk=sN.xy;sN.xy=nk*(1.-gen)*(.55+.7*vRu)+riak(rw)*gen*.35*ra;vec3 vv=normalize(cameraPosition-vW);`,
+      vec2 nk=sN.xy;sN.xy=nk*(1.-gen)*(.55+.7*vRu)+riak(rw)*gen*.35*ra*(1.-uDay);vec3 vv=normalize(cameraPosition-vW);`,
     post: `{float cs=clamp(vv.y,0.,1.),F=.02+.98*pow(1.-cs,5.),ro=mix(smoothstep(.25,.85,kas),.0,gen);vec4 rc=uRM*vec4(vW,1.);vec2 c=rc.xy/rc.w+nk*(1.-gen)*.016+sN.xy*gen*.05;vec3 s=vec3(0.);float ws=0.;
       float ld=mix(.4,4.2,ro);for(int j=-3;j<=3;j++){float y=float(j)/3.,w=1.-.7*abs(y);s+=textureLod(tR,c+vec2(0.,y*mix(.003,.075,ro)),ld).rgb*w;ws+=w;}s/=ws;
-      float ok=smoothstep(1.6,.25,abs(dot(uPN.xyz,vW)+uPN.w));vec3 sk=vec3(.05,.045,.05);s=mix(sk,min(s,vec3(9.)),ok*uRef);totalEmissiveRadiance+=s*mix(.13+.6*F,.34+.66*F,gen)*mix(.35,1.,basah);}` }));
+      float ok=smoothstep(1.6,.25,abs(dot(uPN.xyz,vW)+uPN.w));vec3 sk=mix(vec3(.05,.045,.05),uHz*.8,uDay);s=mix(sk,min(s,vec3(9.)),ok*uRef);totalEmissiveRadiance+=s*mix(.13+.6*F,.34+.66*F,gen)*mix(mix(.35,.05,uDay),1.,basah);}` }));
   GFX.noMirror.push(jalan);
   const beton = std(0xa59b8d, { side: THREE.DoubleSide }, { surf: 'lay(vW.xz/1.4+vW.y*.7,5.);diffuseColor.rgb*=gA.rgb*1.5;sR*=.7;' });
   for (const s of [-1, 1]) strip(i => fly(i) ? [[s * 10.95, PY[i] - 1.3], [s * 10.95, PY[i] + .05], [s * HW, PY[i] + .02], [s * HW, PY[i] - 1.3]] : [[s * (FRONT + 1.5), -.3], [s * (FRONT + 1.5), PY[i] + .05], [s * HW, PY[i] + .02], [s * HW, PY[i] - .3]], beton);
   const tanah = new THREE.Mesh(new THREE.PlaneGeometry(3200, 3200, 80, 80).rotateX(-Math.PI / 2), std(0x9a8d72, { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 }, /* dipecah: segitiga raksasa kehabisan presisi depth dan menutupi jalan */ { surf: 'lay(vW.xz/4.,3.);diffuseColor.rgb*=gA.rgb*1.5;sR*=.75;' })); GFX.noMirror.push(tanah); tanah.position.y = -.12; tanah.receiveShadow = true; scene.add(tanah);
   const rumput = new THREE.Mesh(new THREE.CircleGeometry(165, 40).rotateX(-Math.PI / 2), std(0x84994f, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }, { surf: 'lay(vW.xz/2.,11.);diffuseColor.rgb*=gA.rgb*1.6;' })); GFX.noMirror.push(rumput); rumput.position.set(-185, -.06, -10); rumput.receiveShadow = true; scene.add(rumput);
+}
+
+// ---------- suasana: siang dan sore habis hujan, atau malam hujan ----------
+const SUASANA = {
+  siang: { day: 1, haze: [.6, .74, .92], zen: [.075, .2, .56], fog: [50, 560], hemi: [.62, .8, 1.1, .46, .41, .36, .5], sun: [1, .91, .76, 1.75], dir: [.62, .62, -.48], cl: [.47, 1.25, 1.24, 1.22], cs: [.42, .48, .58], w: [1.03, 1, .95, 1.02] },
+  sore: { day: 1, haze: [1, .74, .47], zen: [.17, .3, .6], fog: [25, 430], hemi: [.62, .72, .95, .5, .38, .28, .42], sun: [1, .7, .38, 2.1], dir: [.72, .3, -.62], cl: [.46, 1.35, 1.02, .74], cs: [.5, .42, .45], w: [1.07, 1, .88, 1] },
+  malam: { day: 0, haze: [.118, .069, .035], zen: [.1, .25, .6], fog: [14, isTouch ? 250 : 310], hemi: [.3, .42, .72, .26, .17, .1, .3], sun: [1, .9, .75, 0], dir: [.6, .6, -.5], cl: [.5, 1, 1, 1], cs: [0, 0, 0], w: [1, 1, 1, 1.35] }
+};
+const envMat = new THREE.ShaderMaterial({ side: THREE.BackSide, uniforms: { ...sky.material.uniforms, uEnv: { value: 1 } }, vertexShader: sky.material.vertexShader, fragmentShader: sky.material.fragmentShader });
+const envScene = new THREE.Scene(); envScene.add(new THREE.Mesh(new THREE.SphereGeometry(10, 48, 32), envMat));
+let envCam = null, suasana = '';
+function setSuasana(k) {
+  if (!SUASANA[k]) k = 'siang'; suasana = k; const s = SUASANA[k], U = GFX.U, su = sky.material.uniforms; store.set('suasana', k);
+  HAZE.setRGB(...s.haze); U.uHz.value.copy(HAZE); U.uZen.value.setRGB(...s.zen); scene.fog.color.copy(HAZE); [scene.fog.near, scene.fog.far] = s.fog; U.uDay.value = s.day; U.uSun.value.set(...s.dir).normalize(); U.uSunC.value.setRGB(...s.sun);
+  hemi.color.setRGB(...s.hemi); hemi.groundColor.setRGB(...s.hemi.slice(3)); hemi.intensity = s.hemi[6]; GFX.sun.color.setRGB(...s.sun); GFX.sun.intensity = s.sun[3]; GFX.sun.visible = !!s.day; bulan.visible = !s.day; GFX.spots.forEach(l => l.visible = !s.day);
+  su.uCl.value.set(...s.cl); su.uCs.value.setRGB(...s.cs); GFX.grade.set(...s.w);
+  if (s.day) { if (!envCam) envCam = new THREE.CubeCamera(.1, 50, new THREE.WebGLCubeRenderTarget(256, { type: GFX.HT, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter })); envCam.update(renderer, envScene); }
+  for (const m of [MODEL.bahan, MATS.paint, MATS.metal]) { m.userData.malam = m.userData.malam || m.envMap; m.envMap = s.day ? envCam.renderTarget.texture : m.userData.malam; m.envMapIntensity = s.day ? 1 : 1.5; }
 }
 
 // ---------- motor dan pembalap ----------
@@ -533,8 +559,13 @@ const BIKES = [
   { id: 'sport', name: 'Sport Sudirman', tag: 'Raja jalan lurus dengan fairing penuh.', color: 0x0fa36b, vmax: 55, accel: 12.2, grip: 9.4, off: .5, steer: 1.9, stats: [98, 84, 88] },
   { id: 'naked', name: 'Naked Senopati', tag: 'Seimbang dan paling lengket di tikungan.', color: 0xf07d12, vmax: 52, accel: 12.4, grip: 10, off: .56, steer: 2.05, stats: [88, 86, 96] },
   { id: 'trail', name: 'Trail Ciliwung', tag: 'Paling tenang kalau terpaksa naik trotoar.', color: 0xf2c417, vmax: 49, accel: 12, grip: 7.4, off: .88, steer: 2.2, stats: [76, 82, 66] },
-  { id: 'vespa', name: 'Skuter Kota Tua', tag: 'Klasik 1970-an, gampang diajak drift.', color: 0x7cc3b0, vmax: 47, accel: 11.2, grip: 6.6, off: .64, steer: 2.3, stats: [68, 74, 56] }
+  { id: 'vespa', name: 'Skuter Kota Tua', tag: 'Klasik 1970-an, gampang diajak drift.', color: 0x7cc3b0, vmax: 47, accel: 11.2, grip: 6.6, off: .64, steer: 2.3, stats: [68, 74, 56] },
+  { id: 'retro', name: 'Retro Menteng', tag: 'Manis dan ringan, belok sempit pun gampang.', color: 0xe6dfcc, light: 0x4a2c20, vmax: 46.5, accel: 12.4, grip: 9, off: .62, steer: 2.35, stats: [66, 86, 86] },
+  { id: 'maxi', name: 'Maxi Kuningan', tag: 'Badan besar, stabil di kecepatan tinggi.', color: 0x24408c, vmax: 51, accel: 12.6, grip: 8.8, off: .58, steer: 1.95, stats: [84, 88, 82] },
+  { id: 'racer', name: 'Racer Cikini', tag: 'Cafe racer rakitan sendiri, kencang tapi galak.', color: 0x1d3a2c, vmax: 53, accel: 11.8, grip: 8, off: .55, steer: 2.05, stats: [92, 80, 74] },
+  { id: 'listrik', name: 'Listrik Thamrin', tag: 'Senyap, torsi langsung penuh dari diam.', color: 0xeef2f4, vmax: 46, accel: 14, grip: 8.7, off: .56, steer: 2.15, stats: [64, 100, 82] }
 ];
+const ALIAS = { retro: 'matic', maxi: 'matic', listrik: 'matic', racer: 'naked' }, JARIRODA = { retro: .25, maxi: .285, listrik: .255 }; // model kasar memakai bentuk terdekat
 function wheel(r, trail, classic) {
   const k = new Kit(), w = trail ? .055 : .062; k.add('matte', 0x17171a, new THREE.TorusGeometry(r - w, w, 9, 26), 0, 0, 0, 0, Math.PI / 2);
   if (trail) for (let i = 0; i < 22; i++) { const a = i / 22 * 6.283; k.add('matte', 0x17171a, new THREE.BoxGeometry(.1, .035, .035), 0, Math.cos(a) * r, Math.sin(a) * r, a); }
@@ -549,7 +580,7 @@ function plateTex(n) { const c = document.createElement('canvas'); c.width = 128
 const blobMat = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), q = g.createRadialGradient(32, 32, 2, 32, 32, 32); q.addColorStop(0, 'rgba(12,10,14,.75)'); q.addColorStop(.5, 'rgba(12,10,14,.4)'); q.addColorStop(1, 'rgba(12,10,14,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); return airy(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c) })); })();
 const blobGeo = new THREE.PlaneGeometry(.85, 2.3).rotateX(-Math.PI / 2);
 function makeBike(b, who) {
-  const t = b.id, c = b.color, dark = 0x202024, k = new Kit(), scoot = t === 'matic' || t === 'vespa', small = scoot, r = t === 'vespa' ? .24 : t === 'matic' ? .26 : t === 'trail' ? .33 : .3;
+  const t = ALIAS[b.id] || b.id, c = b.color, dark = 0x202024, k = new Kit(), scoot = t === 'matic' || t === 'vespa', small = scoot, r = JARIRODA[b.id] || (t === 'vespa' ? .24 : t === 'matic' ? .26 : t === 'trail' ? .33 : .3);
   const lift = t === 'trail' ? .1 : 0, fz = .68, rz = -.6, box = (x, y, z) => new THREE.BoxGeometry(x, y, z), ball = (a, n = 12) => new THREE.SphereGeometry(a, n, 9);
   const seatY = (t === 'sport' ? .82 : t === 'vespa' ? .8 : .8) + lift, hb = t === 'sport' ? .92 : 1.03 + lift, light = C1.clone().set(c).offsetHSL(0, -.05, .16).getHex();
   // garpu, setang, spion, lampu, pelat, knalpot
@@ -592,7 +623,7 @@ function makeBike(b, who) {
     if (v) { k.add('metal', 0xd8d8d2, box(.47, .02, .03), 0, .37, .42); k.add('metal', 0xd8d8d2, new THREE.TorusGeometry(.17, .013, 6, 20, 3.2), 0, .72, -.82, 0, 0, 0); }
   }
   // pembalap
-  const R = new Kit(), jk = who.color, cel = 0x27304a, crouch = t === 'sport' ? .55 : t === 'naked' ? .3 : .12, hip = [0, seatY + .1, -.3], neck = [0, seatY + .1 + .54 * Math.cos(crouch), -.3 + .54 * Math.sin(crouch) + .04];
+  const R = new Kit(), jk = who.color, cel = who.celana, crouch = t === 'sport' ? .55 : t === 'naked' ? .3 : .12, hip = [0, seatY + .1, -.3], neck = [0, seatY + .1 + .54 * Math.cos(crouch), -.3 + .54 * Math.sin(crouch) + .04];
   const ax = V1.set(0, neck[1] - hip[1], neck[2] - hip[2]).normalize(), pitch = Math.atan2(ax.y, ax.z);
   R.add('matte', jk, loft(-.08, .56, [[0, .11], [.3, .11], [.75, .14], [1, .05]], [[0, -.1], [.5, -.11], [1, -.05]], [[0, .15], [.3, .155], [.78, .215], [1, .07]], 2.3), ...hip, -pitch);
   R.add('matte', 0xf4f1e8, new THREE.TorusGeometry(.165, .02, 6, 18), 0, lerp(hip[1], neck[1], .3), lerp(hip[2], neck[2], .3), Math.PI / 2 - pitch + Math.PI, 0, 0, 1, .72, 1.4);
@@ -609,8 +640,8 @@ function makeBike(b, who) {
   no.position.set(0, mid[1] + ax.z * .152, mid[2] - ax.y * .152); no.rotation.order = 'YXZ'; no.rotation.set(-(Math.PI / 2 - pitch), Math.PI, 0); rider.add(no);
   const pl = new THREE.Mesh(new THREE.PlaneGeometry(.24, .12), std(0xffffff, { map: plateTex(who.no) }, { surf: 'totalEmissiveRadiance+=diffuseColor.rgb*.12;' })); pl.position.set(0, ty - .19, tz - .09); pl.rotation.y = Math.PI; body.add(pl);
   const wf = wheel(r, t === 'trail', t === 'vespa'), wr = wheel(r, t === 'trail', t === 'vespa'); wf.position.set(0, r, fz); wr.position.set(0, r, rz); wf.rotation.order = 'YXZ'; lean.add(wf, wr);
-  const sh = new THREE.Mesh(blobGeo, blobMat); sh.position.y = .035; root.add(sh); GFX.noMirror.push(sh); // bayangan kontak
-  root.userData = { id: b.id, who, lean, rider, wf, wr, r, l: 0, p: 0 }; return root;
+  const sh = new THREE.Mesh(blobGeo, blobMat); sh.position.y = .035; root.add(sh); GFX.noMirror.push(sh); for (const z of [.68, -.6]) { const s2 = new THREE.Mesh(blobGeo, blobMat); s2.scale.set(.34, 1, .24); s2.position.set(0, .04, z); root.add(s2); GFX.noMirror.push(s2); } // bayangan kontak
+  root.userData = { id: b.id, cat: c, who, lean, rider, wf, wr, r, l: 0, p: 0 }; return root;
 }
 // ---------- model detail: dirakit bertahap di sela frame, lalu menggantikan model kasar saat dekat ----------
 const PUNGGUNG = { 1: 'GASPOL', 21: 'SANTUY', 8: 'NGEBUT', 45: 'PULANG YUK', 17: 'AWAS, NYALIP', 99: 'LUPA REM' }, hantu = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), HDG = {}, tugas = [];
@@ -619,21 +650,22 @@ const gelap = c => { C1.set(c); return C1.r * .3 + C1.g * .59 + C1.b * .11 < .55
 function pasang(m) { // tempelkan versi detail ke satu motor
   const u = m.userData, g = HDG[u.id], w = u.who; if (!g || u.hd) return; u.lo = []; u.lean.traverse(o => { if (o.isMesh) u.lo.push([o, o.material]); }); u.hd = [];
   const add = (to, geo, mat = MODEL.bahan) => { const o = new THREE.Mesh(geo, mat); to.add(o); u.hd.push(o); return o; }, S = MODEL.SLOT, ink = gelap(w.color) ? '#fff6e0' : '#15151a';
-  add(u.lean, g.body); add(u.wf, g.wf); add(u.wr, g.wr); add(u.rider, MODEL.warnai(g.rider, { [S.jaket]: w.color, [S.helm]: w.helm, [S.aksen]: gelap(w.color) ? 0xf1ede2 : 0x1b1c22 }));
-  add(u.rider, g.punggung, std(0xffffff, { map: kanvas(512, 512, c => { c.fillStyle = ink; c.font = "300px 'Lilita One',Impact,sans-serif"; c.fillText(w.no, 256, 320, 440); c.font = "84px 'Lilita One',Impact,sans-serif"; c.fillText(PUNGGUNG[w.no], 256, 92, 480); c.fillRect(60, 146, 392, 9); }), alphaTest: .45, side: THREE.DoubleSide }, { surf: 'totalEmissiveRadiance+=diffuseColor.rgb*.03;sR=.45;' }));
-  add(u.rider, g.helmBelakang, std(0xffffff, { map: kanvas(256, 128, c => { c.fillStyle = gelap(w.helm) ? '#fff6e0' : '#15151a'; c.font = "76px 'Lilita One',Impact,sans-serif"; c.fillText((w.name || 'KAMU').toUpperCase(), 128, 66, 240); }), alphaTest: .45, side: THREE.DoubleSide }, { surf: 'sR=.2;' }));
+  add(u.lean, MODEL.warnai(g.body, { [S.warna]: u.cat, [S.terang]: BIKES.find(x => x.id === u.id).light || C1.set(u.cat).offsetHSL(.01, 0, .12).getHex() })); add(u.wf, g.wf); add(u.wr, g.wr); add(u.rider, g.rider);
+  const kp = u.kepala = new THREE.Group(); kp.position.set(...g.hd); kp.rotation.order = 'YXZ'; u.rider.add(kp); add(kp, g.kepala); add(kp, g.wajah, g.muka); u.dongak = g.miring;
+  if (g.punggung) add(u.rider, g.punggung, std(0xffffff, { map: kanvas(512, 184, c => { c.fillStyle = '#f6f3ea'; c.font = "104px 'Lilita One',Impact,sans-serif"; c.fillText(TOKOH[u.id].punggung, 256, 96, 490); }), alphaTest: .45, side: THREE.DoubleSide }, { surf: 'sR=.45;' }));
   const p = add(u.lean, new THREE.PlaneGeometry(.215, .108), std(0xffffff, { map: kanvas(512, 256, c => { c.fillStyle = '#f4f3ee'; c.fillRect(0, 0, 512, 256); c.strokeStyle = '#111'; c.lineWidth = 10; c.strokeRect(12, 12, 488, 232); c.fillStyle = '#111'; c.font = '700 116px Arial'; c.fillText(`B ${2700 + w.no} JKT`, 256, 108, 440); c.font = '700 44px Arial'; c.fillText('09 · 29', 256, 206); }) }, { surf: 'totalEmissiveRadiance+=diffuseColor.rgb*vec3(1.,.86,.62)*.16;sR=.3;' })); p.position.set(0, g.ty - .19, g.tz - .0665); p.rotation.set(-.08, Math.PI, 0, 'YXZ'); u.dekat = null;
 }
 const kasar = () => (isTouch ? [P.mesh] : []).concat(AIs.map(a => a.mesh)); // di pantulan yang buram cukup model kasar
 function lod(m, dekat) { const u = m.userData; if (!u.hd || u.dekat === dekat) return; u.dekat = dekat; for (const o of u.hd) o.visible = dekat; for (const [o, mt] of u.lo) o.material = dekat ? hantu : mt; } // model kasar tetap ada sebagai pembuat bayangan
 const RPROP0 = isTouch ? 15 : 36, NPROP = { orang: isTouch ? 14 : 46, sorak: isTouch ? 8 : 30, payung: isTouch ? 6 : 16, parkir: isTouch ? 3 : 10, bajaj: isTouch ? 2 : 5, angkot: isTouch ? 2 : 4 }, PMESH = {}; let propT = 0;
-function* rakitMotor(id) { const b = BIKES.find(x => x.id === id), g = {}; yield* MODEL.pembalap(id, g); yield* MODEL.motor(id, b.color, g); HDG[id] = g; for (const m of Object.values(cache)) if (m.userData.id === id) pasang(m); }
+function* rakitMotor(id) { const b = BIKES.find(x => x.id === id), g = {}; yield* rakitTokoh(id, g); g.muka = wajahMat(TOKOH[id]); yield; yield* MODEL.motor(id, false, g); HDG[id] = g; for (const m of Object.values(cache)) if (m.userData.id === id) pasang(m); }
 function* rakitProp() {
   const mk = (t, g) => { const m = PMESH[t] = MODEL.massal(g, NPROP[t]); scene.add(m); };
   mk('orang', MODEL.orang(0)); yield; mk('sorak', MODEL.orang(1)); yield; mk('payung', MODEL.orang(2)); yield; mk('bajaj', MODEL.bajaj()); yield; mk('angkot', MODEL.angkot()); yield;
-  const g = {}; for (const _ of MODEL.motor('bebek', 'warna', g, isTouch ? .034 : .024));  mk('parkir', MODEL.gabung([[g.body, 0, 0], [g.wf, g.r, .68], [g.wr, g.r, -.6]])); PMESH.siap = true;
+  const g = {}; for (const _ of MODEL.motor('bebek', true, g, isTouch ? .034 : .024));  mk('parkir', MODEL.gabung([[g.body, 0, 0], [g.wf, g.r, .68], [g.wr, g.r, -.6]])); PMESH.siap = true;
 }
-function mulaiRakit() { tugas.length = 0; const ids = [P.bike.id, ...BIKES.map(b => b.id)].filter((x, i, a) => a.indexOf(x) === i && !HDG[x]); for (const i of ids) { tugas.push(Object.assign(rakitMotor(i), { id: i })); if (i === ids[0]) tugas.push(rakitProp()); } }
+let propAntre = false; // yang dirakit hanya motor yang akan tampil: pilihan pemain dulu, lalu kelima lawannya
+function antre() { for (const i of [P.bike.id, ...AIs.map(a => a.bike.id)]) if (!HDG[i] && !tugas.some(g => g.id === i)) tugas.push(Object.assign(rakitMotor(i), { id: i })); if (!propAntre) { propAntre = true; tugas.splice(1, 0, rakitProp()); } }
 function kerjakan(ms) {
   const t0 = performance.now(), belum = !HDG[P.bike.id], menu = S.mode === 'menu', k = belum ? tugas.findIndex(g => g.id === P.bike.id) : -1; if (k > 0) tugas.unshift(tugas.splice(k, 1)[0]); if (belum && menu) ms = Math.max(ms, 250); /* motor pilihan didahulukan */ while (tugas.length && performance.now() - t0 < ms) if (tugas[0].next().done) tugas.shift();
   P.mesh.visible = !menu || !!HDG[P.bike.id]; $('rakit').hidden = P.mesh.visible; return tugas.length;
@@ -641,7 +673,7 @@ function kerjakan(ms) {
 function tataProp() { // pilih benda pinggir jalan terdekat untuk digambar detail; jaraknya memendek saat perangkat kewalahan
   const RPROP = RPROP0 * (LV.i >= 4 ? .5 : 1);
   for (const m of [P.mesh, ...AIs.map(a => a.mesh)]) lod(m, m === P.mesh || Math.hypot(m.position.x - camera.position.x, m.position.z - camera.position.z) < (isTouch ? 16 : 28) * (LV.i >= 4 ? .5 : 1));
-  if (!PMESH.siap || propT-- > 0) return; propT = 5; const cx = P.x + Math.sin(P.h) * RPROP * .62, cz = P.z + Math.cos(P.h) * RPROP * .62, by = {}; let R = RPROP;
+  if (!PMESH.siap || propT-- > 0) return; propT = 5; camera.getWorldDirection(V1); const cl = Math.hypot(V1.x, V1.z) || 1, mj = S.mode === 'menu' ? .45 : .62, cx = P.x + V1.x / cl * RPROP * mj, cz = P.z + V1.z / cl * RPROP * mj, by = {}; let R = RPROP;
   for (const p of PROP) { p.d = Math.hypot(p.x - cx, p.z - cz); if (p.d < R && p.key <= LV.dens + .001) (by[p.t] || (by[p.t] = [])).push(p); } for (const t in by) { by[t].sort((a, b) => a.d - b.d); if (by[t].length > NPROP[t]) R = Math.min(R, by[t][NPROP[t]].d); }
   for (const t in NPROP) { const m = PMESH[t], l = by[t] || []; let c = 0; for (const p of l) { if (p.d >= R || c >= NPROP[t]) break; m.setMatrixAt(c, M1.compose(V1.set(p.x, p.y + (p.y > .3 ? 0 : .16), p.z), Q.setFromEuler(E3.set(0, p.ry, 0)), V2.setScalar(p.k))); p.c1.toArray(m.geometry.attributes.aIn.array, c * 3); p.c2.toArray(m.geometry.attributes.aIn2.array, c * 3); c++; } m.count = c; m.instanceMatrix.needsUpdate = m.geometry.attributes.aIn.needsUpdate = m.geometry.attributes.aIn2.needsUpdate = true; }
   uPr.value.set(cx, cz, uPr.r = R);
@@ -649,6 +681,7 @@ function tataProp() { // pilih benda pinggir jalan terdekat untuk digambar detai
 function animBike(m, v, steer, leanT, pitchT, dt) {
   const u = m.userData; u.wf.rotation.x += v / u.r * dt; u.wr.rotation.x += v / u.r * dt; u.wf.rotation.y = steer * .3 / (1 + Math.abs(v) / 8);
   u.l = lerp(u.l, leanT, Math.min(1, dt * 7)); u.p = lerp(u.p, pitchT, Math.min(1, dt * 5)); u.lean.rotation.set(u.p, 0, u.l); u.rider.rotation.z = u.l * .16; u.rider.position.x = -u.l * .1;
+  if (u.kepala) { const mn = S.mode === 'menu' && m === P.mesh, lihat = mn ? clamp(Math.atan2(Math.sin(putarM), Math.cos(putarM)), -.55, .55) * .75 : clamp(steer * .28, -.4, .4); u.ky = lerp(u.ky || 0, lihat + Math.sin(S.t * .6 + u.r * 40) * .035, Math.min(1, dt * 4)); u.kepala.rotation.set((u.dongak || 0) * -1 + .02 + Math.sin(S.t * .9 + u.r * 70) * .012, u.ky, -u.l * .45); }
 }
 
 // ---------- suara ----------
@@ -677,16 +710,18 @@ const audio = {
 // ---------- keadaan permainan ----------
 const RIDERS = [['Bimo', 0x1549a8, 0xffd21f, 21], ['Rara', 0xc0307a, 0xf4f1e8, 8], ['Jali', 0x0b8f47, 0xde2318, 45], ['Dewi', 0x6b4fb0, 0x35b0a8, 17], ['Ujang', 0xf28c0f, 0x222634, 99]];
 const ME = { color: 0xde2318, helm: 0xffd21f, no: 1 };
+const CATPILIHAN = [['Asli', 0], ['Merah', 0xc4201c], ['Biru', 0x1f55b5], ['Hijau', 0x1c7a4c], ['Kuning', 0xeab51e], ['Oranye', 0xe8691a], ['Putih', 0xe9e9e4], ['Hitam', 0x1a1b20]], warnaMotor = id => { const i = store.get('cat-' + id, 0); return CATPILIHAN[i] ? CATPILIHAN[i][1] : 0; };
 const DIFF = [{ k: .84, lat: 11.5 }, { k: .93, lat: 14.5 }, { k: 1, lat: 17.5 }];
 const sel = { bike: store.get('bike', 0), laps: 3, diff: 1 }; if (!BIKES[sel.bike]) sel.bike = 0;
 const S = { mode: 'menu', t: 0, race: 0, cd: 0, cam: 0 };
 const P = { bike: BIKES[0], x: 0, z: 0, y: 0, h: 0, vx: 0, vz: 0, vf: 0, steer: 0, idx: 0, prog: 0, lapStart: 0, laps: [], best: null, skill: 0, chain: 0, chainT: 0, finished: false, time: 0, lat: 0, onRoad: true };
 const AIs = RIDERS.map(([name, color, helm, no], i) => ({ name, color, helm, no, s: 0, v: 0, off: 0, ph: i * 1.7, l: 0 }));
+const tokohDari = (b, no) => { const T = TOKOH[b.id]; return { color: T.baju[0], helm: T.helmWarna, celana: T.celana[0], no, name: T.nama }; };
 const cache = {}, meshFor = (b, who, id) => cache[b.id + id] || (cache[b.id + id] = makeBike(b, who), pasang(cache[b.id + id]), cache[b.id + id]);
 function setBike(i) {
   for (const m of Object.values(cache)) scene.remove(m);
-  P.bike = BIKES[i]; P.mesh = meshFor(P.bike, ME, 'me'); scene.add(P.mesh); const rest = BIKES.filter((_, k) => k !== i);
-  AIs.forEach((a, k) => { a.bike = rest[k]; a.mesh = meshFor(a.bike, a, k); scene.add(a.mesh); }); placeGrid();
+  P.bike = BIKES[i]; const ct = warnaMotor(P.bike.id), b0 = ct ? { ...P.bike, color: ct } : P.bike; P.mesh = meshFor(b0, tokohDari(P.bike, 1), 'me' + ct); scene.add(P.mesh); const lama = BIKES.slice(0, 6).filter((_, k) => k !== i), rest = i < 6 ? lama : [...BIKES.slice(6).filter(b => b !== BIKES[i]), ...lama.slice(0, 2)]; // lawan untuk enam motor lama persis seperti dulu
+  AIs.forEach((a, k) => { a.bike = rest[k]; a.name = TOKOH[a.bike.id].nama; a.color = a.bike.color; a.mesh = meshFor(a.bike, tokohDari(a.bike, a.no), 'ai'); scene.add(a.mesh); }); placeGrid(); antre();
 }
 function placeGrid() {
   for (let k = 0, ai = 0; k < 6; k++) {
@@ -708,7 +743,7 @@ const clearKeys = () => { for (const k in keys) keys[k] = false; };
 addEventListener('keydown', e => {
   const live = S.mode === 'race' || S.mode === 'countdown' || S.mode === 'finished';
   if (KM[e.code] && live && $('results').hidden) { keys[KM[e.code]] = true; e.preventDefault(); } if (e.repeat) return;
-  if (e.code === 'KeyC') S.cam = (S.cam + 1) % 3; if (e.code === 'KeyM') audio.toggle(); if (e.code === 'KeyR' && S.mode === 'race') respawn();
+  if (e.code === 'KeyC') S.cam = (S.cam + 1) % 4; if (e.code === 'KeyM') audio.toggle(); if (e.code === 'KeyR' && S.mode === 'race') respawn();
   if (e.code === 'KeyP' || e.code === 'Escape') S.mode === 'paused' ? resume() : pause();
 });
 addEventListener('keyup', e => { if (KM[e.code]) keys[KM[e.code]] = false; });
@@ -792,14 +827,20 @@ function drawMap() {
 }
 
 // ---------- kamera ----------
-const cam = new THREE.Vector3(), tmp = new THREE.Vector3(); let roll = 0, camH = 0, fovS = 62;
+let putarM = .6, putarT = null, fokus = false; // sudut pandang menu: digeser dengan jari, atau berayun pelan
+const cam = new THREE.Vector3(), tmp = new THREE.Vector3(); const camT = new THREE.Vector3(); let roll = 0, camH = 0, fovS = 62;
 function updateCamera(dt) {
   const fx = Math.sin(P.h), fz = Math.cos(P.h), v = Math.abs(P.vf), W = innerWidth, H = innerHeight;
   if (S.mode === 'menu') {
-    const a = P.h + 2.55 + (calm ? 0 : Math.sin(S.t * .22) * .5), port = W < 761 && H > W, R = port ? 6.4 : 3.6; tmp.set(P.x + Math.sin(a) * R, P.y + 1.35, P.z + Math.cos(a) * R); cam.lerp(tmp, Math.min(1, dt * 4)); camera.position.copy(cam); camera.lookAt(P.x, P.y + .95, P.z); camera.fov = 48;
-    port ? camera.setViewOffset(W, H, 0, H * .345, W, H) : camera.setViewOffset(W, H, -Math.min(230, W * .23), 0, W, H);
+    if (putarT === null) putarM = .55 + (calm ? 0 : Math.sin(S.t * .3) * .42); else putarM = lerp(putarM, putarT, Math.min(1, dt * 12));
+    const a = P.h + putarM, port = W < 761 && H > W, kp = P.mesh.userData.kepala, R = fokus ? (port ? 1.9 : 1.25) : port ? 7 : 4.3; let ty = port ? .9 : .84, tz = 0; if (fokus) { const h = kp ? kp.position : { y: 1.5, z: -.2 }; ty = h.y - .03; tz = h.z; }
+    const cx = P.x + Math.sin(P.h) * tz, cz = P.z + Math.cos(P.h) * tz; tmp.set(cx + Math.sin(a) * R, P.y + ty + (fokus ? .05 : .32), cz + Math.cos(a) * R); cam.lerp(tmp, Math.min(1, dt * 6)); camera.position.copy(cam); camT.lerp(tmp.set(cx, P.y + ty, cz), Math.min(1, dt * 7)); camera.lookAt(camT); camera.fov = port ? 33 : 36;
+    port ? camera.setViewOffset(W, H, 0, H * ($('menu').offsetHeight / H * .5 - .015), W, H) : camera.setViewOffset(W, H, -$('menu').offsetWidth / 2, 0, W, H);
   } else {
     if (camera.view) camera.clearViewOffset();
+    if (S.cam === 3 || S.mode === 'finished') { // dari depan: wajah pengendara terlihat
+      const g = S.mode === 'finished' ? .45 + Math.sin(S.t * .4) * .35 : .16, dF = 2.9 + v * .012, a = P.h + g; tmp.set(P.x + Math.sin(a) * dF, P.y + 1.42, P.z + Math.cos(a) * dF); const pr = segProj(tmp.x, tmp.z, P.idx, wrap(P.idx + 1)); if (Math.abs(pr.lat) > EDGE + 1) { tmp.x = P.x + fx * dF; tmp.z = P.z + fz * dF; } cam.lerp(tmp, 1 - Math.exp(-dt * 22)); camera.position.copy(cam); camera.lookAt(P.x, P.y + 1.12, P.z); camera.fov = 46; camH = P.h; roll = 0; camera.updateProjectionMatrix(); if (camera.aspect < 1) { camera.fov = 58; camera.updateProjectionMatrix(); } sky.position.copy(camera.position); return;
+    }
     if (S.cam === 2) { camera.position.set(P.x + fx * .35, P.y + 1.42, P.z + fz * .35); cam.copy(camera.position); camera.lookAt(P.x + fx * 20, P.y + 1.1, P.z + fz * 20); camera.fov = 72 + Math.min(14, v * .24); camH = P.h; }
     else {
       const rasa = GFX.on.kamera, far = S.cam ? 1.7 : 1, dist = (3.45 + (rasa ? -.014 : .02) * v) * far;
@@ -842,22 +883,28 @@ function showResults() {
 function pause() { if (S.mode !== 'race' && S.mode !== 'countdown') return; S.prev = S.mode; S.mode = 'paused'; clearKeys(); audio.update(0, 0, 0, 0, false); $('pause').hidden = false; $('resume').focus(); }
 function resume() { S.mode = S.prev; $('pause').hidden = true; }
 function startRace() {
-  audio.init(); store.set('bike', sel.bike); for (const k of ['menu', 'results', 'pause']) $(k).hidden = true; $('hud').hidden = false; $('touch').hidden = !isTouch; clearKeys(); document.activeElement.blur(); $('count').textContent = '';
+  audio.init(); store.set('bike', sel.bike); for (const k of ['menu', 'results', 'pause', 'wajah']) $(k).hidden = true; $('hud').hidden = false; $('touch').hidden = !isTouch; clearKeys(); document.activeElement.blur(); $('count').textContent = '';
   resetRace(); camH = P.h; cam.set(P.x - Math.sin(P.h) * 6, P.y + 3, P.z - Math.cos(P.h) * 6);
 }
-function toMenu() { S.mode = 'menu'; $('menu').hidden = false; for (const k of ['hud', 'touch', 'pause', 'results']) $(k).hidden = true; audio.update(0, 0, 0, 0, false); placeGrid(); cam.set(P.x + 3, P.y + 1.5, P.z - 3); }
+function toMenu() { S.mode = 'menu'; $('menu').hidden = $('wajah').hidden = false; for (const k of ['hud', 'touch', 'pause', 'results']) $(k).hidden = true; audio.update(0, 0, 0, 0, false); placeGrid(); cam.set(P.x + 3, P.y + 1.5, P.z + 3); }
 
 // ---------- menu ----------
 function chooseBike(i) {
   sel.bike = i; [...$('bikes').children].forEach((x, k) => { x.classList.toggle('sel', k === i); x.setAttribute('aria-pressed', k === i); }); const b = BIKES[i];
-  $('info').innerHTML = `<p>${b.tag}</p>` + ['Kecepatan', 'Tarikan', 'Tikungan'].map((l, k) => `<div class="bar">${l}<i><em style="width:${b.stats[k]}%"></em></i></div>`).join(''); setBike(i);
+  $('info').innerHTML = `<p class="siapa"><b>${TOKOH[b.id].nama}</b> <span>${b.name}, ${Math.round(b.vmax * 3.6)} km/jam</span></p><p>${b.tag}</p>` + ['Kecepatan', 'Tarikan', 'Tikungan'].map((l, k) => `<div class="bar">${l}<i><em style="width:${b.stats[k]}%"></em></i></div>`).join(''); drawCat(); setBike(i);
 }
+function drawCat() { const id = BIKES[sel.bike].id, n = store.get('cat-' + id, 0); $('cat').innerHTML = CATPILIHAN.map(([l, c], k) => `<button aria-label="Cat ${l}" title="${l}" aria-pressed="${k === n}" class="${k === n ? 'sel' : ''}" style="--c:#${(c || BIKES[sel.bike].color).toString(16).padStart(6, '0')}">${k ? '' : 'Asli'}</button>`).join(''); [...$('cat').children].forEach((x, k) => x.onclick = () => { store.set('cat-' + id, k); drawCat(); setBike(sel.bike); $('cat').children[k].focus(); }); }
+function drawPilihan() { for (const [id, v] of [['suasana', suasana], ['mutu', mutu]]) $(id).querySelectorAll('button').forEach(x => { x.classList.toggle('sel', x.dataset.v === v); x.setAttribute('aria-pressed', x.dataset.v === v); }); }
 $('bikes').innerHTML = BIKES.map(b => `<button id="b-${b.id}" style="--c:#${b.color.toString(16).padStart(6, '0')}">${b.name}</button>`).join('');
 [...$('bikes').children].forEach((b, i) => b.onclick = () => chooseBike(i));
 for (const id of ['laps', 'diff']) $(id).querySelectorAll('button').forEach(b => b.onclick = () => { sel[id] = +b.dataset.v; $(id).querySelectorAll('button').forEach(x => x.classList.toggle('sel', x === b)); });
 $('help').innerHTML = isTouch ? 'Setir dengan jempol kiri, gas dan rem dengan jempol kanan. Tahan Drift sambil belok.' : '<kbd>W</kbd> gas, <kbd>S</kbd> rem, <kbd>A</kbd> <kbd>D</kbd> setir, <kbd>Spasi</kbd> drift. Tombol panah juga bisa.';
+for (const x of $('suasana').children) x.onclick = () => { setSuasana(x.dataset.v); drawPilihan(); }; for (const x of $('mutu').children) x.onclick = () => { setMutu(x.dataset.v); drawPilihan(); };
+$('wajah').onclick = () => { fokus = !fokus; $('wajah').textContent = fokus ? 'Lihat motor' : 'Lihat wajah'; };
+{ let x0 = 0, a0 = 0, id = null; const el = $('game'); el.addEventListener('pointerdown', e => { if (S.mode !== 'menu') return; id = e.pointerId; x0 = e.clientX; a0 = putarM; }); addEventListener('pointermove', e => { if (id === e.pointerId) putarT = a0 - (e.clientX - x0) * .009; }); for (const ev of ['pointerup', 'pointercancel']) addEventListener(ev, e => { if (id === e.pointerId) id = null; }); }
+$('kamBtn').onclick = e => { S.cam = (S.cam + 1) % 4; e.currentTarget.blur(); };
 $('start').onclick = $('restart').onclick = $('again').onclick = startRace; $('resume').onclick = resume; $('toMenu').onclick = $('change').onclick = toMenu; $('pauseBtn').onclick = pause;
-chooseBike(sel.bike); $('loading').hidden = true; $('opts').hidden = false; cam.set(P.x + 3, P.y + 1.5, P.z - 3);
+chooseBike(sel.bike); $('loading').hidden = true; $('opts').hidden = false; cam.set(P.x + 3, P.y + 1.5, P.z + 3); camT.set(P.x, P.y + .9, P.z);
 
 // ---------- putaran utama ----------
 let last = performance.now();
@@ -872,7 +919,8 @@ function step(dt) {
   skills(dt, st); checkLaps(); if (racing) { GFX.wheelSpray(P.x, P.y, P.z, P.h, P.vf, RUSAK[P.idx], dt); for (const a of AIs) if (Math.abs(a.x - P.x) + Math.abs(a.z - P.z) < 90) GFX.wheelSpray(a.x, a.y, a.z, a.mesh.rotation.y, a.v, RUSAK[Math.floor(wrap(a.s))], dt * .6); } kereta.position.z = (S.t * 17 + 250) % 1300 - 700; updateCamera(dt); GFX.tick(dt); if (S.mode !== 'menu') updateHUD(dt, st);
 }
 // ---------- penjaga kelancaran: ukur fps, turunkan atau naikkan resolusi dan jumlah salinan ----------
-const LEVELS = [[1, 1], [.88, .85], [.77, .7], [.67, .55], [.58, .42], [.5, .3], [.42, .2]];
+const LEVELS = [[1, 1], [.88, .85], [.77, .7], [.67, .55], [.58, .42], [.5, .3], [.4, .2]];
+function setMutu(k) { mutu = k; store.set('mutu', k); basePR = Math.min(devicePixelRatio || 1, KUALITAS[k]); renderer.setPixelRatio(basePR); renderer.setSize(innerWidth, innerHeight); setLevel(0); hold = 3; }
 LV.auto = store.get('auto', true); let fps = 0, wT = 0, wN = 0, good = 0, hold = 0, fpsTop = 0;
 function setLevel(i) { LV.i = clamp(i, 0, LEVELS.length - 1); [LV.res, LV.dens] = LEVELS[LV.i]; GFX.maxLamps = LV.i >= 4 ? 4 : 99; GFX.shadowEvery = LV.i >= 4 ? 3 : LV.i >= 2 ? 2 : 1; GFX.resize(innerWidth * basePR * LV.res, innerHeight * basePR * LV.res); }
 function guard(raw) {
@@ -881,9 +929,10 @@ function guard(raw) {
   if (!LV.auto) return;
   if (fps < 46) { good = 0; if (LV.i === 0) fpsTop = fps; if (LV.i < LEVELS.length - 1) { setLevel(LV.i + (fps < 28 ? 2 : 1)); hold = 25; } else if (fpsTop && fps < fpsTop * 1.12 && fps > 25) { setLevel(3); LV.auto = null; } } // tidak membaik: layar memang dibatasi (mode hemat daya)
   else if (fps > 56 && LV.i > 0 && !hold && ++good > 5) { good = 0; setLevel(LV.i - 1); }
+  if (S.mode === 'race' && LV.auto) store.set('lv-' + mutu, LV.i); // mulai dari sini saat dibuka lagi
 }
 // ---------- panel efek ----------
-const FX = [['pbr', 'Tekstur PBR'], ['pantul', 'Pantulan aspal'], ['bloom', 'Bloom lampu'], ['sorot', 'Sorot cahaya'], ['film', 'Warna film'], ['hujan', 'Hujan'], ['kamera', 'Kamera ngebut'], ['bayang', 'Bayangan dan AO']];
+const FX = [['pbr', 'Tekstur PBR'], ['pantul', 'Pantulan aspal'], ['bloom', 'Bloom lampu'], ['sorot', 'Sorot cahaya'], ['film', 'Warna film'], ['hujan', 'Hujan dan basah'], ['kamera', 'Kamera ngebut'], ['bayang', 'Bayangan dan AO']];
 Object.assign(GFX.on, store.get('fx', {}));
 const drawFx = () => { for (const [k] of FX) $('fx-' + k).setAttribute('aria-pressed', !!GFX.on[k]); $('fx-auto').setAttribute('aria-pressed', LV.auto !== false); $('fx-all').textContent = FX.some(([k]) => GFX.on[k]) ? 'Matikan semua' : 'Nyalakan semua'; };
 const setFx = (k, v) => { GFX.on[k] = v; store.set('fx', GFX.on); drawFx(); }, toggleAll = () => { const v = !FX.some(([k]) => GFX.on[k]); FX.forEach(([k]) => setFx(k, v)); };
@@ -893,7 +942,7 @@ const toggleAuto = () => { LV.auto = LV.auto === false; store.set('auto', LV.aut
 $('fx-all').onclick = e => { toggleAll(); e.currentTarget.blur(); };
 const panel = v => { $('fx').hidden = !v; for (const b of ['fxBtn', 'fxMenu']) $(b).setAttribute('aria-expanded', v); }; $('fxBtn').onclick = $('fxMenu').onclick = e => { panel($('fx').hidden); e.currentTarget.blur(); }; $('fxClose').onclick = () => panel(false);
 addEventListener('keydown', e => { if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return; if (e.code === 'KeyE') panel($('fx').hidden); const n = /^Digit([0-9])$/.exec(e.code); if (n) { const i = +n[1]; i === 0 ? toggleAll() : i === 9 ? toggleAuto() : setFx(FX[i - 1][0], !GFX.on[FX[i - 1][0]]); } });
-drawFx(); setLevel(isTouch ? 1 : 0);
+drawFx(); setLevel(LV.auto === false ? 0 : store.get('lv-' + mutu, isTouch ? 1 : 0));
 
 function draw() {
   cull(); tataProp(); const hs = [{ x: P.x + Math.sin(P.h) * .75, y: P.y + .95, z: P.z + Math.cos(P.h) * .75, h: P.h, w: 1.5 }];
@@ -905,7 +954,7 @@ function loop(now) {
   if (kerjakan(S.mode === 'menu' ? 16 : 5)) wT = wN = 0; else guard(raw); draw();
 }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; setLevel(LV.i); });
-mulaiRakit();
-window.__gaspol = { kerjakan, HDG, PMESH, MODEL, PROP, uPr, setBike, S_: scene, S, P, AIs, keys, sel, step, draw, startRace, renderer, camera, N, CURV, PX, PZ, total, fx: GFX, LV, setLevel, setFx, guard };
+setSuasana(store.get('suasana', 'siang')); drawPilihan();
+window.__gaspol = { BIKES, TOKOH, rakit1: id => { for (const _ of rakitMotor(id)); }, kerjakan, HDG, PMESH, MODEL, PROP, uPr, setBike, S_: scene, S, P, AIs, keys, sel, step, draw, startRace, renderer, camera, N, CURV, PX, PZ, total, fx: GFX, LV, setLevel, setFx, guard, setSuasana, setMutu };
 requestAnimationFrame(loop);
 })();

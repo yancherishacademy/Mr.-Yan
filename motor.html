@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <title>Gaspol Jakarta</title>
-<meta name="claude:search" content="Game balapan motor 3D di jalanan Jakarta pada malam hujan, dengan aspal basah yang memantulkan lampu. Pilih satu dari enam motor, lawan lima pembalap di sirkuit kota berisi ruko, gerobak kaki lima, tiang listrik dan kabel semrawut, dengan Monas di tengahnya. Menu bergaya spanduk warung pecel lele. 3D motorcycle street racing game.">
+<meta name="claude:search" content="Game balapan motor 3D di jalanan Jakarta sehabis hujan: siang, sore, atau malam. Pilih satu dari sepuluh motor dengan pengendara berwajah khas, ganti warna catnya, lalu lawan lima pembalap di sirkuit kota berisi ruko, gerobak kaki lima, tiang listrik dan kabel semrawut, dengan Monas di tengahnya. Menu bergaya spanduk warung pecel lele. 3D motorcycle street racing game.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
 <link rel="stylesheet" href="motor.css">
@@ -21,7 +21,7 @@
     <div class="sub">Terbaik <b id="best">–</b></div>
     <div class="sub">Skill <b id="skill">0</b></div>
   </div>
-  <div class="tr"><canvas id="map" width="340" height="340" aria-label="Peta sirkuit"></canvas><button id="pauseBtn" aria-label="Jeda">II</button><button id="fxBtn" aria-expanded="false" aria-controls="fx">Efek</button><span id="fpsHud"></span></div>
+  <div class="tr"><canvas id="map" width="340" height="340" aria-label="Peta sirkuit"></canvas><button id="pauseBtn" aria-label="Jeda">II</button><button id="kamBtn">Kamera</button><button id="fxBtn" aria-expanded="false" aria-controls="fx">Efek</button><span id="fpsHud"></span></div>
   <div class="plate"><b id="kmh">0</b><span>km/jam · gigi <i id="gear">N</i></span><div class="rev"><i id="rev"></i></div></div>
   <div id="chain"></div>
   <div id="popup"><div class="t"></div><div class="s"></div></div>
@@ -44,9 +44,12 @@
     <div id="opts" hidden>
       <div class="bikes" id="bikes" role="group" aria-label="Pilih motor"></div>
       <div id="info"></div>
+      <div class="pilih"><h2>Warna cat</h2><div id="cat" role="group" aria-label="Warna cat"></div></div>
+      <div class="pilih"><h2>Suasana</h2><div class="seg" id="suasana"><button data-v="siang">Siang</button><button data-v="sore">Sore</button><button data-v="malam">Malam hujan</button></div></div>
       <div class="row">
         <div><h2>Putaran</h2><div class="seg" id="laps"><button data-v="2">2</button><button data-v="3" class="sel">3</button><button data-v="5">5</button></div></div>
         <div><h2>Lawan</h2><div class="seg" id="diff"><button data-v="0">Santai</button><button data-v="1" class="sel">Normal</button><button data-v="2">Juara</button></div></div>
+        <div><h2>Kualitas gambar</h2><div class="seg" id="mutu"><button data-v="hemat">Hemat</button><button data-v="hd">HD</button><button data-v="ultra">Ultra HD</button></div></div>
       </div>
       <button class="go" id="start">Mulai balapan</button>
       <button class="alt" id="fxMenu" aria-expanded="false" aria-controls="fx">Atur efek grafis</button>
@@ -61,6 +64,7 @@
   <p id="fps">Mengukur fps…</p>
 </aside>
 
+<button id="wajah">Lihat wajah</button>
 <p id="rakit" role="status" hidden>Merakit motor…</p>
 
 <section id="pause" class="over" hidden><div class="cloth card">
@@ -81,6 +85,7 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="motor-fx.js"></script>
 <script src="motor-model.js"></script>
+<script src="motor-tokoh.js"></script>
 <script src="motor.js"></script>
 </body>
 </html>
