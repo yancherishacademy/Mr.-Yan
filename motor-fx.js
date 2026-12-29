@@ -140,8 +140,8 @@ const rain = new THREE.Mesh(quadInst(NR), airy(new THREE.ShaderMaterial({ side: 
   fragmentShader: 'varying vec4 vC;varying float vX;void main(){gl_FragColor=vec4(vC.rgb*1.5+.02,vC.a*(1.-abs(vX*2.-1.)));}' }), true));
 const splash = new THREE.Mesh(quadInst(NSP), airy(new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: UR,
   vertexShader: PLIGHT + NOISE + `attribute vec4 aR;uniform float uT;uniform vec3 uC,uP0;uniform vec4 uPN;varying vec3 vC;varying vec2 vQ;varying float vA;void main(){float q=uT*2.6+aR.w*7.,id=floor(q);vA=fract(q);vec2 B=vec2(26.);vec2 o=vec2(h21(aR.xy*91.+id),h21(aR.yz*57.+id*1.7))*B;vec2 p=mod(o-uC.xz,B)-B*.5+uC.xz;
-    float y=uP0.y-(uPN.x*(p.x-uP0.x)+uPN.z*(p.y-uP0.z))/uPN.y;vec3 c=vec3(p.x,y+.015,p.y),r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);float s=.035+.06*aR.z;vQ=vec2(position.x*2.-1.,position.y);vC=airLight(c+vec3(0.,.1,0.));gl_Position=projectionMatrix*viewMatrix*vec4(c+r*vQ.x*s+vec3(0.,vQ.y*s,0.),1.);}`,
-  fragmentShader: `varying vec3 vC;varying vec2 vQ;varying float vA;void main(){float a=0.;for(int i=0;i<5;i++){float f=(float(i)-2.)*.4;vec2 c=vec2(f*vA*1.1,(1.-f*f*.6)*vA*(1.-vA)*3.2+.05);a+=smoothstep(.24,.05,length((vQ-c)*vec2(1.,.75)));}a+=smoothstep(.3,.0,vQ.y+vA*.2)*smoothstep(1.,.5,abs(vQ.x)+vA*.2)*.7;a*=1.-vA;if(a<.02)discard;gl_FragColor=vec4(vC*1.1+.01,min(a,1.)*.4);}` }), true));
+    float y=uP0.y-(uPN.x*(p.x-uP0.x)+uPN.z*(p.y-uP0.z))/uPN.y;vec3 c=vec3(p.x,y+.015,p.y),r=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]);float s=.02+.04*aR.z;vQ=vec2(position.x*2.-1.,position.y);vC=airLight(c+vec3(0.,.1,0.));gl_Position=projectionMatrix*viewMatrix*vec4(c+r*vQ.x*s+vec3(0.,vQ.y*s,0.),1.);}`,
+  fragmentShader: `varying vec3 vC;varying vec2 vQ;varying float vA;void main(){float a=0.;for(int i=0;i<5;i++){float f=(float(i)-2.)*.4;vec2 c=vec2(f*vA*1.1,(1.-f*f*.6)*vA*(1.-vA)*3.2+.05);a+=smoothstep(.24,.05,length((vQ-c)*vec2(1.,.75)));}a+=smoothstep(.3,.0,vQ.y+vA*.2)*smoothstep(1.,.5,abs(vQ.x)+vA*.2)*.7;a*=1.-vA;if(a<.02)discard;gl_FragColor=vec4(vC*1.1+.01,min(a,1.)*.3);}` }), true));
 rain.frustumCulled = splash.frustumCulled = false; scene.add(rain, splash);
 
 // ---------- semburan air roda ----------
@@ -186,7 +186,7 @@ const mGrade = fsMat({ t: { value: rtMain.texture }, tO: { value: rtAO.texture }
   if(k.y>0.){vec3 v=texture2D(tV,u).rgb*2.;for(int i=0;i<4;i++){float a=float(i)*1.5708+.6;v+=texture2D(tV,u+vec2(cos(a),sin(a))*dV*1.6).rgb;}c+=v/6.;}
   if(k.z>0.)c+=texture2D(tG,u).rgb*.15;
   c=pow(aces(c*1.35),vec3(1./2.2));
-  if(k.w>0.){float l=dot(c,vec3(.3,.59,.11));c=mix(c,c*c*(3.-2.*c),.55);c+=vec3(-.012,.008,.042)*(1.-smoothstep(0.,.45,l));c*=mix(vec3(1.),vec3(1.07,1.,.88),smoothstep(.35,.9,l));c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.1);vec2 q=u-.5;c*=1.-smoothstep(.12,.62,dot(q,q)*1.25)*.62;}
+  if(k.w>0.){float l=dot(c,vec3(.3,.59,.11));c=mix(c,c*c*(3.-2.*c),.55);c+=vec3(-.006,.004,.026)*(1.-smoothstep(0.,.3,l));c*=mix(vec3(1.),vec3(1.09,1.,.84),smoothstep(.15,.8,l));c=mix(vec3(dot(c,vec3(.3,.59,.11))),c,1.1);vec2 q=u-.5;c*=1.-smoothstep(.12,.62,dot(q,q)*1.25)*.62;}
   gl_FragColor=vec4(c,1.);}`);
 const mOut = fsMat({ t: { value: rtLDR.texture }, d: { value: new V2() }, g: { value: 1 }, s: { value: 0 } }, `uniform sampler2D t;uniform vec2 d;uniform float g,s;float L(vec3 c){return dot(c,vec3(.3,.59,.11));}
  void main(){vec3 m=texture2D(t,u).rgb;float a=L(texture2D(t,u-d).rgb),b=L(texture2D(t,u+vec2(d.x,-d.y)).rgb),c=L(texture2D(t,u+vec2(-d.x,d.y)).rgb),e=L(texture2D(t,u+d).rgb),l=L(m);float lo=min(l,min(min(a,b),min(c,e))),hi=max(l,max(max(a,b),max(c,e)));

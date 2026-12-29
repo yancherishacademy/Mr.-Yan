@@ -87,3 +87,6 @@ kbd{font:700 1em var(--ui);background:var(--cloth);color:var(--ink);padding:0 5p
 }
 @media(max-height:520px){.tr{grid-template-columns:auto auto;top:10px}#map{grid-column:1/3}#pauseBtn{order:2}#fxBtn{order:1}#fpsHud{grid-column:1/3;order:3;font-size:13px}#map{margin-bottom:-4px}.touch #touch .t-gas{height:92px;bottom:14px}.touch .t-brake{bottom:14px}.touch .t-drift{bottom:96px}.touch .t-left,.touch .t-right{bottom:14px}h1{font-size:36px;margin-bottom:8px}#map{width:96px;height:96px}.pos b{font-size:46px}.touch .plate{top:88px}.touch .plate b{font-size:28px}#menu .cloth{justify-content:flex-start;padding:8px 18px}.go{position:sticky;bottom:0}}
 @media(prefers-reduced-motion:reduce){#popup.show{animation-timing-function:steps(1)}}
+#rakit{position:fixed;left:calc(50% + min(230px,23vw)/2 + 60px);top:50%;margin:0;color:#fffaf0;font-weight:700;font-size:20px;text-shadow:0 2px 8px #000;pointer-events:none}
+#rakit[hidden]{display:none}
+@media(max-width:760px) and (orientation:portrait){#rakit{left:0;right:0;top:14%;text-align:center}}
