@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Gaspol Jakarta</title>
+<meta name="claude:search" content="Game balapan motor 3D di jalanan Jakarta. Pilih satu dari enam motor, lawan lima pembalap di sirkuit kota berisi ruko, gerobak kaki lima, tiang listrik dan kabel semrawut, dengan Monas di tengahnya. Menu bergaya spanduk warung pecel lele. 3D motorcycle street racing game.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lilita+One&family=Barlow+Semi+Condensed:wght@500;600;700&display=swap">
+<link rel="stylesheet" href="motor.css">
+</head>
+<body>
+<div id="game"></div>
+
+<div id="hud" hidden>
+  <div class="tl">
+    <div class="pos"><b id="pos">4</b><span>dari 6</span></div>
+    <div class="lap">Putaran <b id="lap">1/3</b></div>
+  </div>
+  <div class="tc">
+    <div id="time">0:00.000</div>
+    <div class="sub">Terbaik <b id="best">–</b></div>
+    <div class="sub">Skill <b id="skill">0</b></div>
+  </div>
+  <div class="tr"><canvas id="map" width="340" height="340" aria-label="Peta sirkuit"></canvas><button id="pauseBtn" aria-label="Jeda">II</button></div>
+  <div class="plate"><b id="kmh">0</b><span>km/jam · gigi <i id="gear">N</i></span><div class="rev"><i id="rev"></i></div></div>
+  <div id="chain"></div>
+  <div id="popup"><div class="t"></div><div class="s"></div></div>
+  <div id="count" aria-live="assertive"></div>
+  <div class="keys"><kbd>W A S D</kbd> atau panah · <kbd>Spasi</kbd> drift · <kbd>R</kbd> balik ke jalan · <kbd>C</kbd> kamera · <kbd>M</kbd> suara · <kbd>P</kbd> jeda</div>
+</div>
+
+<div id="touch" hidden>
+  <button class="t-left" data-k="left" aria-label="Belok kiri">◀</button>
+  <button class="t-right" data-k="right" aria-label="Belok kanan">▶</button>
+  <button class="t-drift" data-k="drift">Drift</button>
+  <button class="t-brake" data-k="brake">Rem</button>
+  <button class="t-gas" data-k="gas">Gas</button>
+</div>
+
+<section id="menu">
+  <div class="cloth">
+    <h1><span>Gaspol</span> <span>Jakarta</span></h1>
+    <p id="loading">Menyiapkan jalan…</p>
+    <div id="opts" hidden>
+      <div class="bikes" id="bikes" role="group" aria-label="Pilih motor"></div>
+      <div id="info"></div>
+      <div class="row">
+        <div><h2>Putaran</h2><div class="seg" id="laps"><button data-v="2">2</button><button data-v="3" class="sel">3</button><button data-v="5">5</button></div></div>
+        <div><h2>Lawan</h2><div class="seg" id="diff"><button data-v="0">Santai</button><button data-v="1" class="sel">Normal</button><button data-v="2">Juara</button></div></div>
+      </div>
+      <button class="go" id="start">Mulai balapan</button>
+      <p class="help" id="help"></p>
+    </div>
+  </div>
+</section>
+
+<section id="pause" class="over" hidden><div class="cloth card">
+  <h3>Jeda dulu</h3>
+  <button class="go" id="resume">Lanjutkan</button>
+  <button class="alt" id="restart">Ulangi balapan</button>
+  <button class="alt" id="toMenu">Kembali ke menu</button>
+</div></section>
+
+<section id="results" class="over" hidden><div class="cloth card">
+  <h3 id="resTitle">Posisi 1</h3>
+  <table><tbody id="resTable"></tbody></table>
+  <p class="stats">Putaran terbaik <b id="resBest">–</b> · Skill <b id="resSkill">0</b></p>
+  <button class="go" id="again">Balap lagi</button>
+  <button class="alt" id="change">Ganti motor</button>
+</div></section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="motor.js"></script>
+</body>
+</html>
